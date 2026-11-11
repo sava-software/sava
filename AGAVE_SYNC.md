@@ -207,6 +207,53 @@ instructions requires a distinct response path from the current resolved-instruc
 parser. Neither is part of the 4.4 rollout. Existing mainnet omissions such as
 `getAgGenesisCert` remain deliberate.
 
+### Agave 4.5 reward support and RPC model review (2026-11-11)
+
+Compared the represented RPC response schemas at `v4.4.1` and `v4.5.0-beta.0`
+(`ef54b258ef`), including account/cluster/epoch/vote/token responses, block and transaction
+metadata, simulation, and the supported WebSocket payloads. The release branch at
+`ea63317630` adds no response-schema changes after beta.0. This is source-level evidence;
+no live 4.5 response capture or validator run accompanies this review.
+
+The reward additions are compatible with 4.4 responses:
+
+- `InflationReward.blockRewardAmount()` retains Agave's new optional `u64` as an
+  `OptionalLong`, with its unsigned bits intact. Missing (4.4) and null are empty;
+  zero is present. `amount()` remains the total including any shared block revenue.
+  The six-argument constructor remains available; record deconstruction now has seven
+  components. Source: `agave:rpc-client-types/src/response.rs` (`RpcInflationReward`) and
+  `agave:rpc/src/rpc.rs` (`update_reward_response`).
+- `RewardType` and `TxReward` recognize the Serde names `BlockRevenueSharing` and
+  `VATDebit` from `solana-sdk:reward-info/src/lib.rs`, tag `reward-info@v9.0.0`
+  (`f49146fb`). The latter already existed in the 7.0.0 crate used by Agave 4.4.1.
+  They are not the enum's human-facing `Display` strings. Block rewards can include
+  multiple entries for one stake address, and VAT debits retain negative lamports.
+- `Agave45RewardsTests` covers omitted/null/zero/positive block revenue, the new field's
+  full unsigned range, the retained constructor, all seven reward kinds, and distinct
+  inflation/block-revenue entries for one address. The inline responses are synthetic
+  fixtures derived from those pinned schemas, not live captures.
+
+Other review outcomes and owner decisions:
+
+| Surface | Finding and next step |
+| --- | --- |
+| `TokenAmount`, `AccountTokenAmount`, `TokenBalance` | Deliberately omit `uiAmountString` and `uiAmount` by owner decision (2026-11-11). Keep raw amounts, decimals and the existing decimal conversion; do not add server-adjusted UI amounts until a consumer requests them. This is not pending parity work. |
+| Simulation inner instructions | `innerInstructionsEncoding: json` (first in 4.5 alpha.3) can preserve compiled program/account indexes and instruction bytes. Implementation is isolated on `codex/compiled-simulation-instructions`, based on the same clean `main`, for a later release. It requires a supporting RPC endpoint, not a consensus feature activation. 4.4 ignores the unknown option and returns parsed instructions. Existing calls still receive the default `jsonParsed` shape. |
+| `TxSimulation.loadedAddresses` | Deliberately omitted from existing simulation calls (pinned in `RoundTripRpcRequestTests`); the separate compiled-simulation branch preserves them for v0 lookup-address resolution. v1 has no lookup tables. |
+| Nullable numeric fields | Several existing models collapse absent/null to zero, including epoch transaction count, non-vote performance count, incremental snapshot slot and some node/version metadata. Retain their existing contracts; presence-preserving APIs would be additive work. |
+| Numeric ranges | Existing signed `readLong()` readers do not cover all wire `u64` values, and some epoch/count fields use `int`. Current public-cluster values fit; custom-cluster/extreme-value support needs a deliberate compatibility review. The new reward member does not inherit that limitation. |
+| `AccountInfo.amount()` | Corrected with owner approval (2026-11-11): removed the signed override so the inherited unsigned conversion matches `Lamports.amount()`. `AccountInfoAmountTests` covers amount/decimal conversion across both halves of `u64`; raw lamport bits and existing JSON numeric parsing are unchanged. |
+| Deprecation/removal | `StakeState` is deprecated for removal by owner approval (2026-11-11), with its constants retained. It typed `StakeActivation.state()` until `61c87989` (2024-08-28) removed that response and the `getStakeActivation` methods, leaving the enum behind. No current Java callers were found in Sava, idl-clients or Ravina. The SPL client's similarly named on-chain enum is a different type. `ClusterNode.tpu`, `tpuForwards`, and `tpuVote` are already deprecated; keep them for older-node responses. `rentEpoch`, inflation fields and status confirmations remain useful or part of the canonical response, so no removal is proposed. |
+| Obsolete RPC errors | Deprecated `TransactionPrecompileVerificationFailure` (`-32006`) and `TransactionSignatureLenMismatch` (`-32013`) for removal. Neither has a producer at 4.4.1, 4.5 beta.0 or current master. `46b71e05ed` (2025-03-26) moved precompile verification into SVM; its failures now appear in simulation errors. Signature-count errors use decoding/sanitization failures (`-32602`); the old code was declared but not wired into the RPC call site. Parsing old replies remains supported. |
+| Borsh error message | Deprecated only `IxError.BorshIoError.error()` for removal, retaining the error variant and old-reply parser. Current `UiTransactionError` deserialization normalizes the old string payload to the unit variant (`transaction-status-client-types/src/lib.rs`), including historical records; snapshot and storage-proto conversions also discard the string. Saved pre-v3 replies can still carry it. |
+
+No further unrepresented fields were found in the supported schemas beyond those above and
+the deliberate endpoint/encoding omissions. Deprecated transaction `status` is already
+omitted in favor of `err`. Transaction/instruction error variants are unchanged by the
+4.1.0/3.1.0 crate bumps. `getRankMap` is now named `getVatActiveSetRankMap` in 4.5 beta.0;
+the policy to omit this endpoint until a consumer needs it still applies. The older dated
+observations below retain the method name they actually checked.
+
 ### Request options closed on 2026-11-01
 
 Read at agave `2e935dae83` (master, 2026-11-01) and probed on the three public clusters the
@@ -476,10 +523,10 @@ static `parse(JsonIterator ji)` plus a `FieldBufferPredicate` switching on
 record components and its parser predicate by hand, then covering it via a fixture in
 `rpc_response_data/`.
 
-Enum mirrors in this package: `RewardType` (including `DeactivatedStake`) and the
-confirmation status strings map to
-`agave:transaction-status-client-types/src/lib.rs` (`RewardType`, `TransactionConfirmationStatus`,
-`UiTransactionEncoding`). Like `InflationReward`, `TxReward` stores the effective commission
+Enum mirrors in this package: `RewardType` (including `DeactivatedStake`, `VATDebit` and
+`BlockRevenueSharing`) maps to `solana-sdk:reward-info/src/lib.rs`; the confirmation status
+strings map to `agave:transaction-status-client-types/src/lib.rs`
+(`TransactionConfirmationStatus`, `UiTransactionEncoding`). Like `InflationReward`, `TxReward` stores the effective commission
 value and flags when that value came from the canonical `commissionBps` field. `getBlock`
 requests with `transactionDetails` of `full` or `accounts`, and all `getTransaction` requests,
 send `maxSupportedTransactionVersion: SolanaJsonRpcClient.MAX_SUPPORTED_TRANSACTION_VERSION`
@@ -1298,6 +1345,7 @@ completes.**
 |---|---|---|---|
 | agave | `e9a538e726` | 2026-07-14 | Token-2022 extensions (`account-decoder/src/parse_token_extension.rs`, `account-decoder-client-types/src/token.rs`), HTTP RPC method set (`rpc/src/rpc.rs`), pubsub methods (`rpc/src/rpc_pubsub.rs`), request/response shapes (`rpc-client-types/src/{config,response}.rs`), custom error codes (`rpc-client-api/src/custom_error.rs`), reserved accounts (`reserved-account-keys/src/lib.rs`), sysvar layouts (`account-decoder/src/parse_sysvar.rs`), `transaction-status-client-types/src/lib.rs` enums |
 | agave, 4.4 RPC delta only | `b6149a719f` (`v4.4.0-rc.1`) | 2026-10-28 | `v4.3.2..v4.4.0-beta.1..v4.4.0-rc.1`: `rpc/src/{rpc,rpc_pubsub,rpc_subscriptions}.rs`, `rpc-client-types/src/{config,response,request}.rs`, `rpc-client-api/src/custom_error.rs`, account/transaction decoder response schemas and pinned error enum versions. New status/transaction context options, vote-key schedules, missing-identity error and WebSocket slices implemented; live observations and separate 4.5 alpha boundary above. Other surfaces retain their earlier sync rows. |
+| agave, represented RPC response schemas | `ef54b258ef` (`v4.5.0-beta.0`) | 2026-11-11 | `rpc-client-types/src/response.rs`, `account-decoder-client-types/src/{lib,token}.rs`, `transaction-status-client-types/src/lib.rs`, relevant producers in `rpc/src/{rpc,rpc_subscriptions}.rs` and `account-decoder/src/parse_token.rs`, plus SDK epoch/error/reward types at Agave's pins. Reward fields/kinds implemented; remaining candidates and deliberate omissions are recorded in the 4.5 model-review section above. This is not a runtime/account-layout or whole-method parity claim. |
 | agave, request options only | `2e935dae83` | 2026-11-01 | `rpc-client-types/src/{config,filter,request}.rs` (every `min_context_slot`, `sort_results`, `RpcBlockProductionConfigRange`, `RpcFilterType::TokenAccountState`, `RpcTransactionLogsFilter`), `rpc/src/{rpc,rpc_pubsub,filter}.rs` (the checks named under "Request options closed on 2026-11-01"), `transaction-status/src/{lib,parse_accounts}.rs` and `transaction-status-client-types/src/lib.rs` (`TransactionDetails::Accounts`, `UiAccountsList`, `ParsedAccount`). Other surfaces keep their rows. |
 | agave, pubsub message cap only | `b488d5d709` | 2026-11-06 | `rpc/src/rpc_pubsub_service.rs` (`handle_connection`): every pubsub connection's `soketto` builder gets `set_max_message_size(4_096)` and `set_max_frame_size(4_096)`, hard-coded, the bound behind `SolanaRpcWebsocketBuilder.MAX_SUBSCRIBE_BATCH_BYTES` and the batch paragraph under WebSocket API; its loop reads one message to completion and sends that message's answer before reading the next, and ends the connection on a message that is not UTF-8. The root `Cargo.toml` pins `soketto = "0.8"`, whose enforcement of those limits was not read: the bound being inclusive, and the reset above it, are that paragraph's measurements against solana-cli 3.1.10. Other surfaces keep their rows. |
 | solana-sdk | `4fb3a9a3` | 2026-07-14 | `transaction-error/`, `instruction-error/` (all variants), `sdk-ids/` (address constants) |

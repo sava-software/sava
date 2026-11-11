@@ -14,6 +14,8 @@ import java.util.function.BiFunction;
 import static software.sava.rpc.json.http.response.JsonUtil.parseEncodedData;
 import static systems.comodal.jsoniter.JsonIterator.fieldEquals;
 
+/// Lamports are stored as raw unsigned 64-bit bits. [#amount()] and [#toDecimal()]
+/// interpret those bits as unsigned; [#asLong()] returns them unchanged.
 public record AccountInfo<T>(PublicKey pubKey,
                              Context context,
                              boolean executable,
@@ -35,11 +37,6 @@ public record AccountInfo<T>(PublicKey pubKey,
   @Override
   public int decimals() {
     return LamportDecimal.LAMPORT_DIGITS;
-  }
-
-  @Override
-  public BigInteger amount() {
-    return BigInteger.valueOf(lamports);
   }
 
   @Override

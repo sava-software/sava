@@ -244,6 +244,15 @@ public sealed interface IxError permits
   }
 
   record BorshIoError(String error) implements IxError {
+
+    /// @deprecated Current Agave nodes emit a payload-free error, including when serving
+    /// historical transactions. Match [BorshIoError] itself; consult simulation or transaction
+    /// logs for diagnostics. This accessor retains text only when parsing saved older replies.
+    @Deprecated(forRemoval = true)
+    @Override
+    public String error() {
+      return error;
+    }
   }
 
   record AccountNotRentExempt() implements IxError {

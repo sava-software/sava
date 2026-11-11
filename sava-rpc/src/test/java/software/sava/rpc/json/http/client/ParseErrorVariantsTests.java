@@ -173,10 +173,12 @@ final class ParseErrorVariantsTests {
     final var custom = (IxError.Custom) IxError.parseError(ji);
     assertEquals(6001, custom.error());
 
-    // Historical form: BorshIoError carried a message before solana-sdk v3.
+    // Saved pre-v3 reply: current nodes discard this message even for historical transactions.
     ji = JsonIterator.parse("""
         {"BorshIoError":"Unknown"}""");
-    assertEquals(new IxError.BorshIoError("Unknown"), IxError.parseError(ji));
+    final var oldBorshError = (IxError.BorshIoError) IxError.parseError(ji);
+    assertEquals(new IxError.BorshIoError("Unknown"), oldBorshError);
+    assertEquals("Unknown", oldBorshError.error());
 
     // Current form: unit variant.
     ji = JsonIterator.parse("\"BorshIoError\"");

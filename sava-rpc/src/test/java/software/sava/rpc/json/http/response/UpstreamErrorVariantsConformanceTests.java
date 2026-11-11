@@ -48,10 +48,10 @@ final class UpstreamErrorVariantsConformanceTests {
 
   /// Records that keep a payload upstream no longer sends. The asymmetry is deliberate: a
   /// payload upstream carries and Java drops is data loss, so that stays a hard failure,
-  /// but a payload upstream dropped may still reach a client reading historical data.
+  /// but a payload upstream dropped may still reach a client reading saved older replies.
   private static final Map<String, String> RETAINED_PAYLOAD = Map.of(
       "BorshIoError", "unit upstream since solana-sdk v3; the String payload still appears in "
-          + "historical data and IxError parses both wire forms"
+          + "saved pre-v3 replies and IxError parses both wire forms"
   );
 
   private static final Map<String, String> EXPECTED_METADATA = Map.of(

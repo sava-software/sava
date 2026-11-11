@@ -65,11 +65,27 @@ accepted, not an oversight.
 
 ## Unsigned longs and sentinel zeros
 
+`InflationReward.blockRewardAmount()` is an `OptionalLong`: empty for an omitted/null
+member, present for zero. Its value is the shared block-revenue portion of `amount()`,
+which remains the total reward. Agave 4.4 omits the member. The old six-argument constructor
+is retained, but record deconstruction patterns now need seven components; record equality
+also includes the new field. `TxReward` lists may contain separate inflation and block-revenue
+entries for the same public key, so that key is not unique within the list.
+`RewardType` now includes `VAT_DEBIT` and `BLOCK_REVENUE_SHARING`; exhaustive enum switches
+need those cases (or a suitable fallback), including already compiled switches that can
+otherwise throw when one of the new values arrives.
+
 Slots, lamports and token amounts are `u64` on the wire and `long` in Java, so:
 
 - **A negative `long` is the top half of the range**, not an error. `-1L`
   serialises as `18446744073709551615`. `Long.toUnsignedString` /
   `new BigInteger(1, bytes)` appear throughout for this reason.
+- **`AccountInfo.amount()` now follows the unsigned convention**, by owner approval on
+  2026-11-11: its former signed override was removed in favor of the
+  `DecimalIntegerAmount` default. `amount()` and `toDecimal()` therefore interpret negative
+  lamport bits as the upper half of `u64`; `lamports()` and `asLong()` keep the same bits.
+  `AccountInfoAmountTests` checks both halves of the range. Many older JSON numeric readers
+  still accept only the signed wire range; this conversion fix does not widen those parsers.
 - **`EpochCredits` straddles Alpenglow.** The migration marker row reads as three `-1L`. A
   row's unit follows its epoch against the cluster's migration epoch (the `epoch` column of
   AGAVE_SYNC.md's activation table): earlier epochs count TowerBFT vote credits and later

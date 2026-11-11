@@ -13,6 +13,9 @@ import java.util.function.Supplier;
 
 import static systems.comodal.jsoniter.JsonIterator.fieldEqualsIgnoreCase;
 
+/// A reward entry. A block may contain separate inflation and block-revenue entries for the same
+/// public key; preserve those entries rather than treating the public key as a unique map key.
+///
 /// @param commission    Vote account commission when the reward was credited, in basis points if
 ///                      [#commissionBps()], otherwise a percentage.
 /// @param commissionBps True if the commission is in basis points (SIMD-0291).
@@ -51,6 +54,10 @@ public record TxReward(PublicKey publicKey,
       return RewardType.STAKING;
     } else if (fieldEqualsIgnoreCase("DeactivatedStake", buf, offset, len)) {
       return RewardType.DEACTIVATED_STAKE;
+    } else if (fieldEqualsIgnoreCase("VATDebit", buf, offset, len)) {
+      return RewardType.VAT_DEBIT;
+    } else if (fieldEqualsIgnoreCase("BlockRevenueSharing", buf, offset, len)) {
+      return RewardType.BLOCK_REVENUE_SHARING;
     } else {
       return null;
     }

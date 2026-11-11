@@ -137,6 +137,10 @@ public sealed interface RpcCustomError permits
     }
   }
 
+  /// @deprecated Current Agave nodes report precompile failures through simulation errors.
+  /// Use [SendTransactionPreflightFailure#simulation()] and [TxSimulation#error()].
+  /// Retained to decode saved replies from older nodes with error code {@code -32006}.
+  @Deprecated(forRemoval = true)
   record TransactionPrecompileVerificationFailure() implements RpcCustomError {
     static final RpcCustomError.TransactionPrecompileVerificationFailure INSTANCE = new RpcCustomError.TransactionPrecompileVerificationFailure();
   }
@@ -171,6 +175,10 @@ public sealed interface RpcCustomError permits
     static final RpcCustomError.ScanError INSTANCE = new RpcCustomError.ScanError();
   }
 
+  /// @deprecated Current Agave nodes do not produce error code {@code -32013}; malformed
+  /// signature counts fail transaction decoding or sanitization as invalid parameters.
+  /// Handle the ordinary [JsonRpcException] instead. Retained to decode older replies.
+  @Deprecated(forRemoval = true)
   record TransactionSignatureLenMismatch() implements RpcCustomError {
     static final RpcCustomError.TransactionSignatureLenMismatch INSTANCE = new RpcCustomError.TransactionSignatureLenMismatch();
   }
