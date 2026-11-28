@@ -1,6 +1,11 @@
 !sava-hardening-baseline-schema,1
-software.sava.core.accounts.Signer,fromProperties,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 268
-software.sava.core.accounts.Signer,validateKeyPair,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # derived key passes full validation # line 59
-software.sava.core.accounts.Signer,validateKeyPair,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # derived key passes full validation # line 87
-software.sava.core.accounts.Signer,lambda$createFromPrivateKey$0,VoidMethodCallMutator,SURVIVED # self-check on a derived pair # line 154
-software.sava.core.accounts.Signer,lambda$createKeyPairBytesFromPrivateKey$0,VoidMethodCallMutator,SURVIVED # self-check on a derived pair # line 117
+software.sava.core.accounts.Signer,fromProperties,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 215
+software.sava.core.accounts.Signer,validateKeyPair,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # derived key passes full validation # line 41
+software.sava.core.accounts.Signer,validateKeyPair,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # derived key passes full validation # line 60
+software.sava.core.accounts.Signer,createFromKeyPair,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 136
+software.sava.core.accounts.Signer,createFromKeyPair,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 148
+software.sava.core.accounts.Signer,createFromPrivateKey,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 116
+software.sava.core.accounts.Signer,createKeyPairBytesFromPrivateKey,VoidMethodCallMutator,SURVIVED # self-check on a derived pair # line 89
+software.sava.core.accounts.Signer,createKeyPairBytesFromPrivateKey,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 92
+software.sava.core.accounts.Signer,generatePrivateKeyPairBytes,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 75
+software.sava.core.accounts.Signer,validateKeyPair,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 58

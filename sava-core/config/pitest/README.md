@@ -628,41 +628,50 @@ Mutator set: `STRONGER,EXPERIMENTAL_NAKED_RECEIVER` — the latter fired in the
   - Invalidated if: an overload starts validating a key it did not derive, or
     `Ed25519Util.generatePublicKey` stops matching RFC 8032 (the ed25519 suite's keygen
     vectors and Bouncy Castle differentials).
-- **`# self-check on a derived pair`** — the `validateKeyPair` call on the pair just
-  built, removed, `VoidMethodCallMutator`, in two places: the function
-  `Signer.createFromPrivateKey` hands to `KeyPairSigner.useAndClear`, and the one
-  `Signer.createKeyPairBytesFromPrivateKey` hands to `KeyPairSigner.returnOrClear`.
-  `Signer.generatePrivateKeyPairBytes` builds its pair through the second and makes no
-  such call of its own.
-  - Reason: the pair's public half was derived from the same 32 bytes one statement
-    earlier. `validateKeyPair(byte[])` repeats the same deterministic `Ed25519Util`
-    derivation, `validateKeyPair(byte[], byte[])` repeats it with Bouncy Castle, which
-    agrees for every seed while both implement RFC 8032, and the full-validation half
-    never fails (`# derived key passes full validation`). `createFromPrivateKey` and
-    `generatePrivateKeyPairBytes` derive from an array of their own; only a thread
-    writing the caller's array between the two reads in
-    `createKeyPairBytesFromPrivateKey` could make that pair disagree, and no
-    deterministic test can schedule that write. When it does, the pair is zeroed and
-    the mismatch thrown, which `SignerSecretClearingTest` tests on the helper.
-  - Oracle: the agreement is pinned by the ed25519 suite
+- **`# self-check on a derived pair`** — `Signer.createKeyPairBytesFromPrivateKey`
+  `VoidMethodCallMutator`: the `validateKeyPair` call on the pair the method has just
+  built, removed.
+  - Reason: the pair's public half was derived from the same 32 bytes two statements
+    earlier, and `validateKeyPair(byte[])` repeats the same deterministic `Ed25519Util`
+    derivation; the full-validation half never fails
+    (`# derived key passes full validation`). Only a thread writing the caller's array
+    between the method's two reads of it could make the pair disagree, and no
+    deterministic test can schedule that write.
+  - Oracle: none for this call. The same call in `createFromPrivateKey` is killed: its
+    check derives with Bouncy Castle, which asks its policy, and
+    `SignerDerivationPolicyTests` installs one that refuses. That the derivation matches
+    RFC 8032 is pinned by the ed25519 suite
     (`Ed25519UtilTests.generatePublicKeyMatchesRfc8032TestVectors`, its two Bouncy
-    Castle differentials and the `Ed25519Fuzz` keygen target) and re-checked here by
-    `keysDerivedFromStructuredSeedsPassFullValidation` in `SignerTest`.
-  - Invalidated if: a method validates a pair it did not derive, or the two
-    derivations can disagree for some seed.
-- **`# unobservable wipe`** — `Signer.fromProperties` `VoidMethodCallMutator`, the
-  `finally` wipe of the decrypted secret.
-  - Reason: the secret is the array `Cipher.doFinal` returns inside
+    Castle differentials and the `Ed25519Fuzz` keygen target).
+  - Invalidated if: the method validates a pair it did not derive, or its check derives
+    with another implementation than the method does.
+- **`# unobservable wipe`** — `Signer`, `VoidMethodCallMutator`, an `Arrays.fill` in a
+  `finally` or a `catch` removed: of the decrypted secret in `fromProperties`; of the
+  private-key copy the method made in `validateKeyPair(byte[])`, `createFromPrivateKey`
+  and both byte-array forms of `createFromKeyPair`; of the key `generatePrivateKeyBytes`
+  returned in `generatePrivateKeyPairBytes`; and of the pair
+  `createKeyPairBytesFromPrivateKey` built, when it is not returned.
+  - Reason: no caller receives any of these arrays. In `fromProperties` the secret is the
+    array `Cipher.doFinal` returns inside
     `PBKDFEncryption.decrypt`. `fromProperties` hands it only to `createFromPrivateKey`
     and `createFromKeyPair`, which copy the bytes they keep, and no message or return
-    value carries it, so nothing outside the method can read it after the wipe.
-  - Oracle: declined rather than impossible. The array can be observed by installing a
+    value carries it, so nothing outside the method can read it after the wipe. The
+    others are arrays the method allocated or was handed by `generatePrivateKeyBytes`:
+    they go only to a derivation, to `validateKeyPair`, to
+    `createKeyPairBytesFromPrivateKey`, which copies, or to `KeyPairSigner`, whose JDK key
+    spec clones the bytes it keeps, and nothing holds the pair that is not returned once
+    its method has thrown.
+  - Oracle: for `fromProperties`, declined rather than impossible. The array can be
+    observed by installing a
     JVM-wide AES/GCM provider that delegates to SunJCE and keeps each decrypt result (a
     probe did so on JDK 25.0.2 and saw the mutant leave the plaintext in place); these
     suites do not swap providers to read buffers the code wipes, only to drive a
     production branch (`FoundKeySelfCheckTests`), so the wipe is reviewed by reading.
-  - Invalidated if: the array escapes the method (a factory retains it, or a message or
-    result carries it), at which point the wipe is observable without a provider swap
+    For the others, none without a seam that hands the array out, or, for the key in
+    `generatePrivateKeyPairBytes`, a strong `SecureRandom` provider that keeps the array
+    it fills, installed before `SunCrypto` initializes; they are reviewed by reading too.
+  - Invalidated if: an array escapes its method (a factory retains it, or a message or
+    result carries it), at which point its wipe is observable without a provider swap
     and must be tested.
 
 ## sysvar
@@ -760,6 +769,13 @@ provenance pair.
 
 ## History (not evidence)
 
+- 2026-11-28, accounts: `# self-check on a derived pair` held three rows at 25.13.4,
+  for `Signer.createFromPrivateKey`, `createKeyPairBytesFromPrivateKey` and
+  `generatePrivateKeyPairBytes`. One remains. `generatePrivateKeyPairBytes` builds its pair
+  through `createKeyPairBytesFromPrivateKey` since `f9fd15e0` and makes no such call, and
+  `createFromPrivateKey`'s is killed by `SignerDerivationPolicyTests`. `f9fd15e0` carried
+  two rows under lambda names from an earlier form of that change, which matched no mutant;
+  they left through the prune writer after two matching history-free previews.
 - 2026-11-20, decimal: `DecimalInteger.toDecimal` and `DecimalIntegerAmount.amount`
   `RemoveConditionalMutator_ORDER_IF`, accepted on 2026-07-20 from the stock engine's
   population (labelled `# allocation routing` on 2026-08-04), are not generated by the
@@ -783,14 +799,6 @@ provenance pair.
   mutant read `KILLED` on every fresh history-free run of that gate, and the row left
   through the prune writer after matching previews, with the baseline file and its
   provenance pair.
-- 2026-11-18, accounts: the three `# self-check on a derived pair` rows named
-  `Signer.createFromPrivateKey`, `createKeyPairBytesFromPrivateKey` and
-  `generatePrivateKeyPairBytes`. Since the private-key copies go through
-  `KeyPairSigner.useAndClear` and `returnOrClear`, the `validateKeyPair` call sits in the
-  function each of the first two hands to its helper, and the third makes no such call. The
-  two calls were recorded under the lambda bodies' names through the union writer, with the
-  family's label, and the three old rows left through the prune writer after matching
-  history-free previews. The family's argument above is unchanged.
 - 2026-10-07, pbkdf: `# wipe preceded by the JCE` (`PBKDFEncryption.decrypt`
   `VoidMethodCallMutator`, the password overload's `finally` wipe) was withdrawn in review.
   The argument held only on paths that reach `Cipher.init`, where SunJCE zeroes the raw
