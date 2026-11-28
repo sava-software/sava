@@ -5,7 +5,6 @@ software.sava.core.accounts.Signer,validateKeyPair,RemoveConditionalMutator_EQUA
 software.sava.core.accounts.Signer,createFromKeyPair,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 136
 software.sava.core.accounts.Signer,createFromKeyPair,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 148
 software.sava.core.accounts.Signer,createFromPrivateKey,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 116
-software.sava.core.accounts.Signer,createKeyPairBytesFromPrivateKey,VoidMethodCallMutator,SURVIVED # self-check on a derived pair # line 89
 software.sava.core.accounts.Signer,createKeyPairBytesFromPrivateKey,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 92
 software.sava.core.accounts.Signer,generatePrivateKeyPairBytes,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 75
 software.sava.core.accounts.Signer,validateKeyPair,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 58

@@ -5,6 +5,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import software.sava.core.encoding.Base58;
 
+import java.lang.reflect.InvocationTargetException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.security.interfaces.EdECPrivateKey;
 import java.util.Arrays;
 import java.util.HexFormat;
@@ -203,6 +206,39 @@ final class SignerOutOfContractTests {
     Arrays.fill(second, (byte) 0x55);
     assertArrayEquals(keyPair(), first);
     assertNotSame(Signer.generatePrivateKeyPairBytes(), Signer.generatePrivateKeyPairBytes());
+  }
+
+  /// The caller's array is read twice, for the public half and then for the private half. One
+  /// changed in between must not give a pair whose halves belong to different keys. The class
+  /// loader changes it as `Scalar25519` loads, which is first used once the private key is hashed.
+  @Test
+  void aPrivateKeyChangedWhileItsKeyPairBytesAreMadeIsRefused() throws Exception {
+    final byte[] privateKey = PRIVATE_KEY.clone();
+    final URL[] classPath = {
+        Signer.class.getProtectionDomain().getCodeSource().getLocation(),
+        Ed25519.class.getProtectionDomain().getCodeSource().getLocation()
+    };
+    // no parent: on the module path even the platform loader finds the Signer already loaded
+    try (final var loader = new URLClassLoader(classPath, null) {
+      @Override
+      protected Class<?> findClass(final String name) throws ClassNotFoundException {
+        if (name.equals("software.sava.core.crypto.ed25519.Scalar25519")) {
+          privateKey[0] ^= 1;
+        }
+        return super.findClass(name);
+      }
+    }) {
+      final var createKeyPairBytes = loader.loadClass(Signer.class.getName())
+          .getMethod("createKeyPairBytesFromPrivateKey", byte[].class);
+
+      final var refusal = assertThrowsExactly(
+          InvocationTargetException.class, () -> createKeyPairBytes.invoke(null, (Object) privateKey)).getCause();
+
+      final byte[] changedPublicKey = new byte[32];
+      Ed25519.generatePublicKey(privateKey, 0, changedPublicKey, 0);
+      assertEquals(IllegalStateException.class, refusal.getClass());
+      assertEquals(MISMATCH + Base58.encode(changedPublicKey), refusal.getMessage());
+    }
   }
 
   /// A private key of any length below 32 bytes is refused, the empty array included. The
