@@ -168,11 +168,7 @@ the policy scopes it to `jetty-bom` and `jetty-ee11-bom` only.
    drafts such a line when one metadata file reaches it twice, from the metadata cache and
    from a fresh parse: a write run that is the first build to parse a POM whose parent or
    imported BOM is already cached, or a module cached from one repository and parsed fresh
-   from another. At sava-build 21.8.8 and 21.8.9
-   `check` realizes `recommendModuleVersions`, whose newest-release classpath only a write
-   run resolves, so a write can draft such lines again whenever a newer release appears
-   upstream (sava-build `f503b19` stops the realization, and `f6c69fd` puts the rule in its
-   README's step 3). The 2026-11-20 entry in `HARDENING_NOTES.md` records the reproduction.
+   from another. The 2026-11-20 entry in `HARDENING_NOTES.md` records the reproduction.
    Gradle never removes a stale entry, and it downloads missing keys from the default key
    servers while writing, even with key servers disabled for verification (only `--offline`
    stops it), so authenticate any key it adds. Run it without `-PsavaBuildLocalRepo`: with

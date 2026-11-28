@@ -9,6 +9,44 @@ Suites target by package wildcard with explicit exclusions, never an allowlist,
 so a new class in a covered package is mutated by default. Packages without a
 suite are deliberate scope decisions rather than omissions.
 
+## Released sava-build 21.8.10 — 2026-11-28
+
+All three plugin pins advance from 21.8.9 to the published `software.sava:sava-build:21.8.10`.
+`:sava-core:savaBuildIdentity` reported that coordinate, `local override: inactive`, and loaded
+JAR SHA-256 `d95de76a5738b8ce8cdd944d467be423d40c7ecfc2ead388afed20f8382a18fa`.
+`gh attestation verify`, with `--signer-workflow` and `--source-ref refs/tags/21.8.10`, verified
+SLSA v1 provenance from `.github/workflows/gradle_plugin_publish.yml` at the tag's commit,
+`9dd2be464196ab1cbdb2ee209ebd26e43a4d5629`, for the jar and its sources jar.
+
+The compare lists 14 files
+(`gh api 'repos/sava-software/sava-build/compare/21.8.9...21.8.10' --jq '.files[].filename'`),
+seven of them sava-build's own tests and their fixture policy. The others: the release
+manifest, `CHANGELOG.md`, `HARDENING.md`, `README.md`, `gradle/libs.versions.toml`
+(`google-cloud-kms` and nothing else) and two scripts under `src/main`. One is the gcp-kms
+module plugin, which nothing here applies. The other is `software.sava.build.check.dependencies`,
+where `check` no longer realizes every task to find the scope check (`f503b19`). No tool version
+moved, so no suite's toolchain record changes and no `BaselineRebase` follows. The installed
+`hardeningAgentTemplate` prints a block byte-identical to the one in `AGENTS.md`.
+
+HARDENING.md at the tag says the release that stops that realization owes the mutation suites
+again. The root `qualityGate` ran all 17 on this commit, history-free. Sixteen passed.
+`pitestAccountsVerify` refused seven unkilled mutants its record does not hold, all in `Signer`:
+six `finally` wipes and the self-check in `createKeyPairBytesFromPrivateKey`. They come from
+the key-handling change of the same day, `f9fd15e0`, whose message says that this record is
+not current. No suite reported a `RUN_ERROR`. Under each pin, `./gradlew check
+:sava-core:dependencies :sava-rpc:dependencies :sava-vanity:dependencies` also prints the same
+three reports, line for line, the `pitest` and `jazzer` configurations of sava-core and
+sava-rpc and the test runtime class paths among them. The one difference is that the three
+`latestVersionsClasspath` configurations of 21.8.9 are gone.
+
+Strict throughout, with no lenient flag and no local repo: root `check
+resolveVerificationTools` without the configuration cache and with `--rerun-tasks`
+(2,404 tests, 2,402 passed and two environment-gated ones skipped; `:verificationPolicy` and
+both `docsInSync` tasks passed), the audit run, `-p jmh jmhJar` and `-p soak classes jar
+soakModulePath`. The policy, the keyring and the version-scoped list are unchanged. Not run: a
+write run, a cold run, `verificationKeyStatus`, certification and fuzzing. The logs are under
+`~/hardening-evidence/sava/2026-11-28/adopt-21.8.10/`.
+
 ## Released sava-build 21.8.9 — 2026-11-20
 
 All three plugin pins advance from 21.8.8 to the published `software.sava:sava-build:21.8.9`.
