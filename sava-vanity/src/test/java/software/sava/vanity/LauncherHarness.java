@@ -200,6 +200,18 @@ final class LauncherHarness {
 
   /// `genKeys.sh` from its own stubbed repository, generating PBKDF2 keys into `keys`.
   Result invokeGenerator(final Map<String, String> environment, final String... options) throws IOException, InterruptedException {
+    return launchGenerator(false, environment, options);
+  }
+
+  /// [#invokeGenerator] started with `bash -x`, which the launcher must switch off before it
+  /// touches a password.
+  Result invokeGeneratorTracing(final Map<String, String> environment, final String... options) throws IOException, InterruptedException {
+    return launchGenerator(true, environment, options);
+  }
+
+  private Result launchGenerator(final boolean trace,
+                                 final Map<String, String> environment,
+                                 final String... options) throws IOException, InterruptedException {
     final var generatorRepo = root.resolve("generator-repo");
     final var module = generatorRepo.resolve("sava-vanity");
     Files.createDirectories(module);
@@ -207,7 +219,12 @@ final class LauncherHarness {
     Files.copy(GEN_KEYS, launcher, StandardCopyOption.REPLACE_EXISTING);
     writeStub(module.resolve("build/images/sava-vanity/bin/java"));
     writeStub(generatorRepo.resolve("gradlew"));
-    final var command = new ArrayList<>(List.of(BASH.toString(), launcher.toString(), "--outDir=keys", "--kdf=pbkdf2"));
+    final var command = new ArrayList<String>();
+    command.add(BASH.toString());
+    if (trace) {
+      command.add("-x");
+    }
+    command.addAll(List.of(launcher.toString(), "--outDir=keys", "--kdf=pbkdf2"));
     command.addAll(List.of(options));
     final var childEnvironment = new HashMap<>(env);
     childEnvironment.putAll(environment);

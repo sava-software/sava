@@ -79,7 +79,9 @@ hardening {
     excludedClasses = listOf(
       // the ed25519 subpackage has its own suite; the wildcard above spans dots
       "software.sava.core.crypto.ed25519.*",
-      "software.sava.core.crypto.*Test*"
+      "software.sava.core.crypto.*Test*",
+      // a test helper named for its role, so it matches no *Test* pattern
+      "software.sava.core.crypto.RecordingSha512*"
     )
     // a wildcard rather than a list, so a new test in this package feeds the suite
     // instead of leaving its mutants looking uncovered; the ed25519 tests it also

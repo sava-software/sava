@@ -12,6 +12,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import software.sava.core.accounts.Signer;
 import software.sava.core.accounts.pbkdf.KeyDerivation;
 import software.sava.core.accounts.pbkdf.PBKDFEncryption;
+import software.sava.core.encoding.Base58;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -203,6 +204,33 @@ final class KeyFileRoundTripTests {
     assertRejected("Element 0 must be 0 to 255, found -1", "[-1," + afterFirst + "]");
     assertThrows(IllegalArgumentException.class,
         () -> PrivateKeyEncoding.jsonKeyPairArray.parseSecret("[x," + afterFirst + "]"));
+  }
+
+  /// A private-key secret that decodes to fewer than 32 bytes is refused. Read as a key it would
+  /// be padded with zero bytes: an empty secret would load, without an error, as the key of 32
+  /// zero bytes, which anyone can compute.
+  @Test
+  void aPrivateKeySecretShorterThan32BytesIsRefused() {
+    final byte[] privateKey = Arrays.copyOf(BOUNDARY_KEY_PAIR, Signer.KEY_LENGTH);
+    final var expected = Signer.createFromKeyPair(BOUNDARY_KEY_PAIR).publicKey();
+    assertEquals(expected, PrivateKeyEncoding.base64PrivateKey.parseSecret(Base64.getEncoder().encodeToString(privateKey)).publicKey());
+    assertEquals(expected, PrivateKeyEncoding.base58PrivateKey.parseSecret(Base58.encode(privateKey)).publicKey());
+    for (final int length : new int[]{0, Signer.KEY_LENGTH - 1}) {
+      final byte[] cut = Arrays.copyOf(privateKey, length);
+      final String message = "Private key needs 32 bytes, but only " + length + " are available.";
+      final String base64 = Base64.getEncoder().encodeToString(cut);
+      assertEquals(
+          message,
+          assertThrowsExactly(IllegalArgumentException.class, () -> PrivateKeyEncoding.base64PrivateKey.parseSecret(base64)).getMessage(),
+          base64
+      );
+      final String base58 = Base58.encode(cut);
+      assertEquals(
+          message,
+          assertThrowsExactly(IllegalArgumentException.class, () -> PrivateKeyEncoding.base58PrivateKey.parseSecret(base58)).getMessage(),
+          base58
+      );
+    }
   }
 
   /// The key-pair encodings carry the seed and the public key; the private-key

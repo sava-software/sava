@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 
+# Disable tracing even when the caller starts this script with bash -x: a password is read
+# and tested below, and a trace prints the operands of every test. The launch is traced by the
+# script's own 'set -x' further down, after the last line that reads the password.
+set +x
 set -e
 
 simpleProjectName="sava-vanity"
@@ -195,7 +199,8 @@ do
             "" | 1 | true) encrypt="true" ;;
             0 | false) encrypt="false" ;;
             *)
-              printf "'%sencrypt=[0|1]' or [true|false] not '%s'.\n" "--" "$arg";
+              # the value is not repeated: it may be the password, given to this flag by mistake
+              printf "'%sencrypt=[0|1]' or [true|false].\n" "--";
               exit 2;
             ;;
           esac
@@ -229,24 +234,28 @@ do
         # named by "$val". This keeps the secret out of the process arguments and the
         # script, allowing fully non-interactive runs.
         encrypt="true"
-        if [[ -z "$val" || "$arg" != *=* ]]; then
+        # The value is never printed: it may be the password itself, typed where the name of
+        # its variable belongs. Only a variable name is expanded, as in verifyKey.sh.
+        if [[ "$arg" != *=* || ! "$val" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
           printf "'%spasswordEnv=ENV_VAR_NAME' requires the name of an environment variable.\n" "--";
           exit 2;
         fi
         encryptPassword="${!val}"
         if [[ -z "$encryptPassword" ]]; then
-          printf "Environment variable '%s' is empty or not set.\n" "$val";
+          printf "The environment variable named by '%spasswordEnv' is empty or not set.\n" "--";
           exit 2;
         fi
         ;;
 
       *)
-          printf "Unsupported flag '%s' [key=%s] [val=%s].\n" "$arg" "$key" "$val";
+          # the flag is named without its value, which may be a password under a mistyped name
+          printf "Unsupported flag '%s%s'.\n" "--" "$key";
           exit 1;
         ;;
     esac
   else
-    printf "Unhandled argument '%s', all flags must begin with '%s'.\n" "$arg" "--";
+    # the argument is not repeated: it may be a password typed after a flag that takes none
+    printf "Unhandled argument, all flags must begin with '%s'.\n" "--";
     exit 1;
   fi
 done
@@ -343,6 +352,12 @@ if [[ -n "$encryptPassword" ]]; then
   unset encryptPassword
 fi
 
+# Whether a password is exported is decided here, also above 'set -x', and read below only
+# as this flag: xtrace prints the expanded operands of every test, so a test of the
+# variable itself after 'set -x' would print the password.
+passwordExported="${SAVA_VANITY_ENCRYPT_PASSWORD:+true}"
+passwordExported="${passwordExported:-false}"
+
 set -x
 
 if [[ -n "$dockerImage" ]]; then
@@ -368,11 +383,11 @@ if [[ -n "$dockerImage" ]]; then
   # was supplied via this script. In that case the Java runtime must fall back to the
   # interactive Console prompt, which requires an attached terminal. When a password is
   # already provided (or encryption is disabled), the run is fully non-interactive.
-  if [[ -n "$encrypt" && "$encrypt" != "false" && -z "$SAVA_VANITY_ENCRYPT_PASSWORD" ]]; then
+  if [[ -n "$encrypt" && "$encrypt" != "false" && "$passwordExported" == "false" ]]; then
     dockerArgs+=(-it)
   fi
 
-  if [[ -n "$SAVA_VANITY_ENCRYPT_PASSWORD" ]]; then
+  if [[ "$passwordExported" == "true" ]]; then
     # Pass only the variable name; Docker reads its value from this process'
     # environment, keeping the secret off the command line.
     dockerArgs+=(-e SAVA_VANITY_ENCRYPT_PASSWORD)
@@ -402,7 +417,8 @@ else
     fi
     scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     repoRoot="$(cd "$scriptDir/.." && pwd)"
-    (cd "$repoRoot" && ./gradlew ":$simpleProjectName:image")
+    # The build has no use for the password: do not pass this script's export of it to Gradle.
+    (unset SAVA_VANITY_ENCRYPT_PASSWORD; cd "$repoRoot" && ./gradlew ":$simpleProjectName:image")
   fi
   if [[ "$screen" == 0 ]]; then
     "$javaExe" "${jvmArgsArray[@]}"

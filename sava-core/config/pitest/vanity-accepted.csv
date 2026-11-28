@@ -1,2 +1,0 @@
-!sava-hardening-baseline-schema,1
-software.sava.core.accounts.vanity.BaseMaskWorker,queueResult,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # unreachable library self-check # line 131

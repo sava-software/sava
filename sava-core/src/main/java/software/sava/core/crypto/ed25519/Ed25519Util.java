@@ -985,10 +985,21 @@ public final class Ed25519Util {
     encodeResult(pointAccum, publicKeyOut, publicKeyOffset);
   }
 
+  /// [#generatePublicKey(byte\[\], int, byte\[\], int)] with both offsets zero.
   public static void generatePublicKey(final byte[] privateKey, final byte[] publicKeyOut) {
     generatePublicKey(privateKey, 0, publicKeyOut, 0);
   }
 
+  /// Derives the Ed25519 public key of the 32-byte private key at `privateKey[privateKeyOffset]`
+  /// and writes its 32 bytes at `publicKeyOut[publicKeyOutOffset]`.
+  ///
+  /// Both may be the same array, with the two ranges apart, equal or overlapping: the private
+  /// key is read before any byte of the key is written.
+  ///
+  /// @throws IllegalArgumentException       if fewer than 32 bytes of `privateKey` follow
+  ///                                        `privateKeyOffset`
+  /// @throws ArrayIndexOutOfBoundsException if fewer than 32 bytes of `publicKeyOut` follow
+  ///                                        `publicKeyOutOffset`
   public static void generatePublicKey(final byte[] privateKey,
                                        final int privateKeyOffset,
                                        final byte[] publicKeyOut,
@@ -996,7 +1007,7 @@ public final class Ed25519Util {
     final var digest = Hash.sha512Digest();
     final byte[] mutablePublicKey = new byte[32];
     final byte[] mutableKeyPair = new byte[64];
-    generatePublicKey(
+    generatePublicKeyAndClear(
         digest,
         privateKey, privateKeyOffset,
         publicKeyOut, publicKeyOutOffset,
@@ -1004,6 +1015,53 @@ public final class Ed25519Util {
     );
   }
 
+  /// The derivation of the overloads without a digest, on the digest and scratch arrays they make:
+  /// derives the key, then resets `messageDigest` and zeroes both scratch arrays, also when the
+  /// derivation throws. Package-private for its test: a `reset()` after `digest(...)` cannot be
+  /// seen through a digest the method makes itself.
+  static void generatePublicKeyAndClear(final MessageDigest messageDigest,
+                                        final byte[] privateKey,
+                                        final int privateKeyOffset,
+                                        final byte[] publicKeyOut,
+                                        final int publicKeyOutOffset,
+                                        final byte[] mutablePublicKey,
+                                        final byte[] mutableKeyPair) {
+    try {
+      generatePublicKey(
+          messageDigest,
+          privateKey, privateKeyOffset,
+          publicKeyOut, publicKeyOutOffset,
+          mutablePublicKey, mutableKeyPair
+      );
+    } finally {
+      messageDigest.reset();
+      java.util.Arrays.fill(mutablePublicKey, (byte) 0);
+      java.util.Arrays.fill(mutableKeyPair, (byte) 0);
+    }
+  }
+
+  /// Derives the Ed25519 public key of the 32-byte private key at `privateKey[privateKeyOffset]`
+  /// and writes its 32 bytes at `publicKeyOut[publicKeyOutOffset]`, on a digest and scratch arrays
+  /// the caller owns and can use again for the next key.
+  ///
+  /// This method clears none of the three. When it returns, with `publicKeyOut` and the two
+  /// scratch arrays distinct:
+  ///
+  /// - `messageDigest`, a SHA-512 digest with no pending input, has consumed the private key and
+  ///   may still hold it;
+  /// - `mutableKeyPair` holds, in its first 64 bytes, SHA-512 of the private key: the source of
+  ///   the secret scalar and the prefix RFC 8032 signs with;
+  /// - `mutablePublicKey` holds, in its first 32 bytes, the clamped secret scalar, not a public
+  ///   key.
+  ///
+  /// A call that returns leaves nothing pending in `messageDigest`, so the next call needs no
+  /// `reset()`. When the last key has been derived, call `messageDigest.reset()` and overwrite
+  /// both arrays.
+  ///
+  /// @throws IllegalArgumentException       if fewer than 32 bytes of `privateKey` follow
+  ///                                        `privateKeyOffset`
+  /// @throws ArrayIndexOutOfBoundsException if fewer than 32 bytes of `publicKeyOut` follow
+  ///                                        `publicKeyOutOffset`
   public static void generatePublicKey(final MessageDigest messageDigest,
                                        final byte[] privateKey,
                                        final int privateKeyOffset,

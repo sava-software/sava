@@ -6,6 +6,7 @@ import org.junit.jupiter.api.parallel.Isolated;
 import software.sava.core.accounts.Signer;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -20,7 +21,6 @@ import java.security.Signature;
 import java.security.SignatureException;
 import java.security.SignatureSpi;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -32,15 +32,17 @@ import static org.junit.jupiter.api.Assertions.*;
 /// derive the public half, whatever `sigVerify` says; with `sigVerify`, a fresh
 /// signature must also verify under the library's verifier and under the JDK's, which
 /// `Signature.getInstance("Ed25519")` resolves by provider preference order. A pair
-/// that fails is refused with an `IllegalStateException` that names it, and is never
-/// queued, counted as found, or written.
+/// that fails is refused with an `IllegalStateException` that names it by a public key
+/// and holds nothing of its private half, and is never queued, counted as found, or
+/// written.
 ///
 /// No check can fail on a pair the worker derived with a working crypto stack, so each
 /// test injects the fault its check exists for, through something the caller controls:
 /// an entropy source and a mask that corrupt the seed between derivation and hand-off,
 /// or a JCA provider, first in preference order for the length of one test, whose
 /// verifier rejects every signature. That provider is JVM-wide state, hence [Isolated].
-/// The library verifier is reached through neither, so its check has no test here.
+/// The library's verifier is reached through neither: its refusal is tested on the
+/// worker's signature check itself, handed a signature that verifier rejects.
 @Isolated
 final class FoundKeySelfCheckTests {
 
@@ -216,7 +218,7 @@ final class FoundKeySelfCheckTests {
   }
 
   /// With or without `sigVerify`, a pair whose private half no longer derives the public
-  /// half it carries is refused, and the refusal names both public keys.
+  /// half it carries is refused, and the refusal names the key the private half derives.
   @Test
   void aPairWhosePrivateHalfNoLongerDerivesItsPublicHalfIsRefused(@TempDir final Path tempDir)
       throws IOException {
@@ -237,8 +239,7 @@ final class FoundKeySelfCheckTests {
       final var carried = Signer.createFromPrivateKey(mask.seedBefore).publicKey().toBase58();
       final var derived = Signer.createFromPrivateKey(mask.seedAfter).publicKey().toBase58();
       assertNotEquals(carried, derived, label);
-      assertTrue(error.getMessage().contains(carried) && error.getMessage().contains(derived),
-          label + ": " + error.getMessage());
+      assertEquals("Expected public key does not match the derived public key " + derived, error.getMessage(), label);
       assertTrue(results.isEmpty(), label);
       assertEquals(0, found.get(), label);
       assertNoFiles(keyPath);
@@ -246,7 +247,8 @@ final class FoundKeySelfCheckTests {
   }
 
   /// With `sigVerify`, a pair the JDK verifier rejects is refused: the worker asked it
-  /// once, names the pair in the refusal, and queues, counts and writes nothing.
+  /// once, names the pair by its public key in the refusal, and queues, counts and writes
+  /// nothing.
   @Test
   void sigVerifyRefusesAPairTheJdkVerifierRejects(@TempDir final Path keyPath)
       throws IOException, GeneralSecurityException {
@@ -270,14 +272,41 @@ final class FoundKeySelfCheckTests {
     }
 
     assertEquals(
-        "Failed to verify signature using a Java PublicKey for key pair "
-            + Base64.getEncoder().encodeToString(keyPair),
+        "Failed to verify signature using a Java PublicKey for the key pair of "
+            + software.sava.core.accounts.PublicKey.readPubKey(keyPair, 32).toBase58(),
         error.getMessage()
     );
+    assertNull(error.getCause());
+    assertEquals(0, error.getSuppressed().length);
     assertEquals(1, provider.verifications.get());
     assertTrue(results.isEmpty());
     assertEquals(0, found.get());
     assertNoFiles(keyPath);
+  }
+
+  /// The worker's check of its own signature, handed signatures the library's verifier rejects:
+  /// one with a bit changed, and the same key's signature of another message. Each is refused
+  /// naming the public key, with no cause and no suppressed exception. The check is handed the
+  /// public key and the signature and nothing else of the pair, so a refusal has nothing of the
+  /// private half to carry. The signature the worker would make passes.
+  @Test
+  void aSignatureTheLibraryVerifierRejectsIsRefusedNamingThePublicKey() {
+    final byte[] keyPair = firstKeyPair(FixedSeedSecureRandom.SEEDS[0]);
+    final var signer = Signer.createFromKeyPair(keyPair);
+    final var publicKey = signer.publicKey();
+
+    assertDoesNotThrow(() -> BaseMaskWorker.checkSignature(publicKey, signer.sign(BaseMaskWorker.VERIFY_MSG)));
+
+    final byte[] changed = signer.sign(BaseMaskWorker.VERIFY_MSG);
+    changed[0] ^= 1;
+    final byte[] ofAnotherMessage = signer.sign("avas".getBytes(StandardCharsets.US_ASCII));
+    for (final byte[] signature : new byte[][]{changed, ofAnotherMessage}) {
+      final var refused = assertThrowsExactly(
+          IllegalStateException.class, () -> BaseMaskWorker.checkSignature(publicKey, signature));
+      assertEquals("Invalid signature for the key pair of " + publicKey.toBase58(), refused.getMessage());
+      assertNull(refused.getCause());
+      assertEquals(0, refused.getSuppressed().length);
+    }
   }
 
   /// Without `sigVerify` the JDK verifier is never asked: with the same rejecting

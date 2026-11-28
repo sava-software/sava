@@ -115,6 +115,28 @@ abstract class BaseMaskWorker implements AddressWorker {
 
   protected static final byte[] VERIFY_MSG = "sava".getBytes();
 
+  /// Refuses a signature of [#VERIFY_MSG] that does not verify under `publicKey`: with the
+  /// library's verifier first, then with the JDK's, which `Signature.getInstance("Ed25519")`
+  /// resolves by provider preference order.
+  ///
+  /// A refusal names the pair by its public key. This method is handed nothing else of the pair,
+  /// so no refusal can carry its bytes: they hold the private key, and messages end up in logs.
+  ///
+  /// Package-private for its test: no signature the worker makes fails the library's verifier.
+  ///
+  /// @throws IllegalStateException if either verifier rejects `signature`
+  static void checkSignature(final PublicKey publicKey, final byte[] signature) {
+    if (!publicKey.verifySignature(VERIFY_MSG, signature)) {
+      throw new IllegalStateException("Invalid signature for the key pair of " + publicKey.toBase58());
+    }
+    final var javaPublicKey = publicKey.toJavaPublicKey();
+    if (!PublicKey.verifySignature(javaPublicKey, VERIFY_MSG, signature)) {
+      throw new IllegalStateException(
+          "Failed to verify signature using a Java PublicKey for the key pair of " + publicKey.toBase58()
+      );
+    }
+  }
+
   protected final boolean queueResult(final long timeStart, final int keyStart) {
     if (beginsWith == null || beginsWith.contains(encoded, keyStart)) {
       final long end = System.currentTimeMillis();
@@ -128,18 +150,7 @@ abstract class BaseMaskWorker implements AddressWorker {
         final var signer = Signer.createFromKeyPair(keyPair);
         final var sig = signer.sign(VERIFY_MSG);
         publicKey = signer.publicKey();
-        if (!publicKey.verifySignature(VERIFY_MSG, sig)) {
-          throw new IllegalStateException(
-              "Invalid signature for key pair " + Base64.getEncoder().encodeToString(keyPair)
-          );
-        }
-        final var javaPublicKey = publicKey.toJavaPublicKey();
-        if (!PublicKey.verifySignature(javaPublicKey, VERIFY_MSG, sig)) {
-          throw new IllegalStateException(
-              "Failed to verify signature using a Java PublicKey for key pair "
-                  + Base64.getEncoder().encodeToString(keyPair)
-          );
-        }
+        checkSignature(publicKey, sig);
       } else {
         Signer.validateKeyPair(keyPair);
         publicKey = PublicKey.readPubKey(keyPair, 32);
@@ -236,14 +247,29 @@ abstract class BaseMaskWorker implements AddressWorker {
     System.arraycopy(publicKey, 0, mutablePublicKey, 0, 32);
   }
 
-  // Zero out the per-worker scratch buffers that hold secret material once the
-  // worker is done searching. `privateKey` holds the last generated seed and
-  // `mutableKeyPair` holds its SHA-512 expansion (the ed25519 secret scalar).
+  // Clear the per-worker state that holds secret material once the worker is
+  // done searching. `privateKey` holds the last generated seed, `mutableKeyPair`
+  // holds its SHA-512 expansion (the ed25519 secret scalar), and `digest` keeps
+  // both until it is reset. `mutablePublicKey` holds the clamped scalar during a
+  // derivation; `generateKeyPair` overwrites it with the public key when the
+  // derivation returns, and not when it is cut short (an `OutOfMemoryError` in
+  // the scalar multiplication), so it is zeroed too.
   // The shared `password` and the `keyPair` handed off via `Result` are owned
   // by the caller and intentionally left untouched here.
   protected final void clearSecrets() {
+    clearSecrets(digest, privateKey, mutableKeyPair, mutablePublicKey);
+  }
+
+  /// [#clearSecrets()] on the state it is given. Package-private for its test: a `reset()` after
+  /// `digest(...)` cannot be seen through the worker's own digest.
+  static void clearSecrets(final MessageDigest digest,
+                           final byte[] privateKey,
+                           final byte[] mutableKeyPair,
+                           final byte[] mutablePublicKey) {
+    digest.reset();
     Arrays.fill(privateKey, (byte) 0);
     Arrays.fill(mutableKeyPair, (byte) 0);
+    Arrays.fill(mutablePublicKey, (byte) 0);
   }
 
   protected final boolean foundLimitOrInterrupted() {

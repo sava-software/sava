@@ -9,6 +9,7 @@ import software.sava.core.encoding.Base58;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -113,12 +114,50 @@ final class SignerEncryptedKeyFileTests {
     assertArrayEquals(secretA(), envelope.decrypt(PASSWORD.toCharArray()));
   }
 
+  @Test
+  void encryptKeyRefusesANullKeyPasswordOrKeyDerivation() {
+    assertThrowsExactly(
+        NullPointerException.class, () -> Signer.encryptKey(null, PASSWORD.toCharArray(), cheapestPbkdf2()));
+    assertThrowsExactly(
+        IllegalArgumentException.class, () -> Signer.encryptKey(secretA(), null, cheapestPbkdf2()));
+    assertThrowsExactly(
+        NullPointerException.class, () -> Signer.encryptKey(secretA(), PASSWORD.toCharArray(), null));
+  }
+
   /// A 64-byte key pair is sealed under its own public half.
   @Test
   void encryptKeySealsAKeyPairUnderItsPublicHalf() {
     final var envelope = Signer.encryptKey(pairA(), PASSWORD.toCharArray(), cheapestPbkdf2());
     assertArrayEquals(publicA(), envelope.aad());
     assertArrayEquals(pairA(), envelope.decrypt(PASSWORD.toCharArray()));
+  }
+
+  /// A 64-byte key is sealed only if it is a key pair: its second half must be the public key
+  /// its first half derives. The second half becomes the envelope's associated data, which a key
+  /// file states in the clear, so a pair with its public half first would be sealed under its
+  /// private key. A key whose halves disagree is refused by [Signer#validateKeyPair(byte\[\])],
+  /// naming the derived key, and the caller's array is left as it was.
+  @Test
+  void encryptKeyRefusesA64ByteKeyWhoseHalvesDisagree() {
+    final byte[] oneBitOff = pairA();
+    oneBitOff[KEY_LENGTH] ^= 1;
+    final var derivedBy = new LinkedHashMap<byte[], String>();
+    derivedBy.put(concat(publicA(), secretA()), Signer.createFromPrivateKey(publicA()).publicKey().toBase58());
+    derivedBy.put(oneBitOff, Base58.encode(publicA()));
+    derivedBy.put(concat(secretA(), publicB()), Base58.encode(publicA()));
+
+    for (final var disagreeing : derivedBy.entrySet()) {
+      final byte[] key = disagreeing.getKey().clone();
+      final var refused = assertThrowsExactly(
+          IllegalStateException.class, () -> Signer.encryptKey(key, PASSWORD.toCharArray(), cheapestPbkdf2()));
+      assertEquals(
+          "Expected public key does not match the derived public key " + disagreeing.getValue(),
+          refused.getMessage()
+      );
+      assertNull(refused.getCause());
+      assertEquals(0, refused.getSuppressed().length);
+      assertArrayEquals(disagreeing.getKey(), key);
+    }
   }
 
   /// Only a 32-byte private key or a 64-byte key pair is a key, and every other length is
@@ -233,7 +272,10 @@ final class SignerEncryptedKeyFileTests {
     corrupted[KEY_LENGTH] ^= 1;
     final var file = keyFile("", corrupted, publicA());
     final var failure = assertThrowsExactly(IllegalStateException.class, () -> read("", file));
-    assertTrue(failure.getMessage().endsWith(" <> " + Base58.encode(publicA())), failure.getMessage());
+    assertEquals(
+        "Expected public key does not match the derived public key " + Base58.encode(publicA()),
+        failure.getMessage()
+    );
   }
 
   /// A secret that is neither a 32-byte key nor a 64-byte pair is refused, including one

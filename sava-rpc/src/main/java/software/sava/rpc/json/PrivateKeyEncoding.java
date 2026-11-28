@@ -42,9 +42,13 @@ public enum PrivateKeyEncoding {
   };
 
   /// Reads a Solana CLI key-pair array: the 32 private-key bytes followed by the 32 public-key
-  /// bytes.
+  /// bytes, each a number from 0 to 255. A number from -128 to -1 is read as the byte it is
+  /// when a byte is signed, so an array printed from a Java `byte[]` reads as the same key.
   ///
-  /// @throws IllegalArgumentException if the array does not hold exactly 64 elements
+  /// @throws IllegalArgumentException if one of the first 64 elements is an `int` that is not
+  ///                                  from -128 to 255, as it is read, with a message that
+  ///                                  gives its index and not its value; or if the array does
+  ///                                  not hold exactly 64 elements
   /// @throws IllegalStateException    if the public key does not match the private key
   public static Signer fromJsonArray(final JsonIterator ji) {
     final var keyPair = new byte[Signer.KEY_LENGTH << 1];
@@ -52,6 +56,11 @@ public enum PrivateKeyEncoding {
     while (ji.readArray()) {
       final int value = ji.readInt();
       if (length < keyPair.length) {
+        // The cast below keeps the low eight bits. That is the byte for 0 to 255 and for a
+        // signed byte, -128 to -1; beyond those it is another number's byte, 256 reading as 0.
+        if (value < Byte.MIN_VALUE || value > 0xFF) {
+          throw new IllegalArgumentException("Element " + length + " must be -128 to 255");
+        }
         keyPair[length] = (byte) value;
       }
       ++length;
@@ -86,8 +95,9 @@ public enum PrivateKeyEncoding {
   ///
   /// @throws IllegalStateException if the value is neither an array nor an object, `encoding` or
   /// `secret` is missing (the message names it), or `pubKey` does not match the derived key
-  /// @throws IllegalArgumentException if a key-pair array does not hold exactly 64 elements (as
-  /// [#fromJsonArray(JsonIterator)] throws), or `encoding` names no [PrivateKeyEncoding] constant
+  /// @throws IllegalArgumentException if a key-pair array does not hold exactly 64 elements or
+  /// holds an `int` that is not from -128 to 255, a private key decodes to fewer than 32 bytes,
+  /// or `encoding` names no [PrivateKeyEncoding] constant
   public static Signer fromJsonPrivateKey(final JsonIterator ji) {
     return switch (ji.whatIsNext()) {
       case ARRAY -> fromJsonPrivateKey(ji, jsonKeyPairArray);

@@ -188,10 +188,10 @@ final class SignerTest {
     keyPair[KEY_LENGTH] ^= 1;
 
     final var fromKeyPair = assertThrowsExactly(IllegalStateException.class, () -> Signer.createFromKeyPair(keyPair));
-    assertTrue(fromKeyPair.getMessage().endsWith(" <> " + FIXED_PUBLIC_KEY), fromKeyPair.getMessage());
+    assertEquals("Expected public key does not match the derived public key " + FIXED_PUBLIC_KEY, fromKeyPair.getMessage());
 
     final var validated = assertThrowsExactly(IllegalStateException.class, () -> Signer.validateKeyPair(keyPair));
-    assertTrue(validated.getMessage().endsWith(" <> " + FIXED_PUBLIC_KEY), validated.getMessage());
+    assertEquals("Expected public key does not match the derived public key " + FIXED_PUBLIC_KEY, validated.getMessage());
   }
 
   /// The split `(publicKey, privateKey)` form rejects a public key that the private key does not

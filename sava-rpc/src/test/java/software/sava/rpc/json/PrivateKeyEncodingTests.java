@@ -2,6 +2,7 @@ package software.sava.rpc.json;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import software.sava.core.accounts.Signer;
 import software.sava.core.encoding.Base58;
 import systems.comodal.jsoniter.JsonIterator;
@@ -312,6 +313,123 @@ final class PrivateKeyEncodingTests {
     verifySigner(PrivateKeyEncoding.fromJsonArray(keyPairArrayOfLength(64).getBytes(StandardCharsets.US_ASCII)));
   }
 
+  /// The second 32 elements are checked against the first: an array with one bit of its public
+  /// half flipped is refused, not read as the key of its private half.
+  @Test
+  void aKeyPairArrayWhosePublicHalfIsWrongIsRefused() {
+    final String[] bytes = JSON_ARRAY.substring(1, JSON_ARRAY.length() - 1).split(",");
+    bytes[Signer.KEY_LENGTH] = Integer.toString(Integer.parseInt(bytes[Signer.KEY_LENGTH]) ^ 1);
+    final String json = "[" + String.join(",", bytes) + "]";
+    final var refused = assertThrowsExactly(
+        IllegalStateException.class,
+        () -> PrivateKeyEncoding.fromJsonArray(json.getBytes(StandardCharsets.US_ASCII))
+    );
+    assertEquals(
+        "Expected public key does not match the derived public key " + EXPECTED_PUB_KEY,
+        refused.getMessage()
+    );
+  }
+
+  /// A key-pair array holds bytes. Each element is a number from 0 to 255, as the Solana CLI
+  /// writes them, or from -128 to -1, the same byte as Java prints it, so an array printed from
+  /// a `byte[]` reads as its key. Among the 64, an `int` outside -128 to 255 is not a byte and
+  /// is refused on every route as it is read, with a message that gives its index and not its
+  /// value.
+  @Test
+  void aKeyPairArrayElementThatIsNotAByteIsRefused() {
+    final String[] bytes = JSON_ARRAY.substring(1, JSON_ARRAY.length() - 1).split(",");
+
+    // The bounds. A private key that holds 0x80 and 0xff loads with those bytes spelled -128 and
+    // 255, and one past either bound is refused, at the first element and at the last.
+    final byte[] atTheBounds = new byte[Signer.KEY_LENGTH];
+    atTheBounds[0] = (byte) 0x80;
+    atTheBounds[1] = (byte) 0xff;
+    final byte[] publicKey = Signer.createFromPrivateKey(atTheBounds).publicKey().copyByteArray();
+    final var spelled = new StringJoiner(",", "[", "]").add("-128").add("255");
+    for (int i = 2; i < Signer.KEY_LENGTH; ++i) {
+      spelled.add("0");
+    }
+    for (final byte b : publicKey) {
+      spelled.add(Integer.toString(Byte.toUnsignedInt(b)));
+    }
+    assertArrayEquals(
+        publicKey, PrivateKeyEncoding.jsonKeyPairArray.parseSecret(spelled.toString()).publicKey().copyByteArray());
+    for (final int index : new int[]{0, 63}) {
+      for (final int value : new int[]{-129, 256}) {
+        final String[] elements = bytes.clone();
+        elements[index] = Integer.toString(value);
+        assertNotAByte(index, "[" + String.join(",", elements) + "]");
+      }
+    }
+
+    // of several, the first is the one named
+    final String[] several = bytes.clone();
+    several[7] = "300";
+    several[40] = "-500";
+    assertNotAByte(7, "[" + String.join(",", several) + "]");
+
+    // every byte as Java prints one, with and without the space Arrays.toString adds
+    for (final String separator : new String[]{", ", ","}) {
+      final var signed = new StringJoiner(separator, "[", "]");
+      int negative = 0;
+      for (final String unsigned : bytes) {
+        final byte b = (byte) Integer.parseInt(unsigned);
+        negative += b < 0 ? 1 : 0;
+        signed.add(Byte.toString(b));
+      }
+      assertTrue(negative > 0);
+      verifySigner(PrivateKeyEncoding.jsonKeyPairArray.parseSecret(signed.toString()));
+      verifySigner(PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(signed.toString())));
+    }
+
+    // refused where it stands: what the parser would refuse further on is not reached
+    final String[] thenNull = bytes.clone();
+    thenNull[3] = "300";
+    thenNull[10] = "null";
+    assertNotAByte(3, "[" + String.join(",", thenNull) + "]");
+
+    // and the count is not yet known
+    final String[] short63 = Arrays.copyOf(bytes, 63);
+    short63[0] = "256";
+    assertNotAByte(0, "[" + String.join(",", short63) + "]");
+    final String[] long65 = Arrays.copyOf(bytes, 65);
+    long65[64] = "0";
+    long65[63] = "256";
+    assertNotAByte(63, "[" + String.join(",", long65) + "]");
+
+    // past the 64th an element is counted and not read as a byte
+    long65[63] = bytes[63];
+    long65[64] = "256";
+    final var json = "[" + String.join(",", long65) + "]";
+    final var refused = assertThrowsExactly(
+        IllegalArgumentException.class, () -> PrivateKeyEncoding.jsonKeyPairArray.parseSecret(json));
+    assertEquals("Expected 64 elements, found 65", refused.getMessage());
+  }
+
+  /// `array` is refused on every route that reads a key-pair array, naming element `index`.
+  private static void assertNotAByte(final int index, final String array) {
+    final var properties = new Properties();
+    properties.setProperty("encoding", "jsonKeyPairArray");
+    properties.setProperty("secret", array);
+    final List<Executable> routes = List.of(
+        () -> PrivateKeyEncoding.fromJsonArray(array.getBytes(StandardCharsets.US_ASCII)),
+        () -> PrivateKeyEncoding.fromJsonArray(JsonIterator.parse(array)),
+        () -> PrivateKeyEncoding.jsonKeyPairArray.parseSecret(array),
+        () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(array), PrivateKeyEncoding.jsonKeyPairArray),
+        () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(array)),
+        () -> PrivateKeyEncoding.fromJsonPrivateKey(
+            JsonIterator.parse("{\"encoding\":\"jsonKeyPairArray\",\"secret\":" + array + "}")),
+        () -> PrivateKeyEncoding.fromJsonPrivateKey(
+            JsonIterator.parse("{\"secret\":" + array + ",\"encoding\":\"jsonKeyPairArray\"}")),
+        () -> PrivateKeyEncoding.fromProperties(properties)
+    );
+    for (int route = 0; route < routes.size(); ++route) {
+      final String which = "route " + route + ", element " + index;
+      final var refused = assertThrowsExactly(IllegalArgumentException.class, routes.get(route), which);
+      assertEquals("Element " + index + " must be -128 to 255", refused.getMessage(), which);
+    }
+  }
+
   @Test
   void jsonObjectWithoutSecretOrEncodingNamesTheRequiredEncoding() {
     for (final var json : List.of("{}", "{\"pubKey\":\"%s\"}".formatted(EXPECTED_PUB_KEY))) {
@@ -475,6 +593,31 @@ final class PrivateKeyEncodingTests {
   }
 
   // --- parseSecret tests ---
+
+  /// A private-key secret that decodes to fewer than 32 bytes is refused. Read as a key it would
+  /// be padded with zero bytes: `"secret": ""` would load, without an error, as the key of 32
+  /// zero bytes, which anyone can compute.
+  @Test
+  void aPrivateKeySecretShorterThan32BytesIsRefused() {
+    final byte[] privateKey = Base64.getDecoder().decode(BASE64_PRIVATE_KEY);
+    // the address of the key of 32 zero bytes: declaring it does not let an empty secret in
+    final String zeroKeyPubKey = Signer.createFromPrivateKey(new byte[Signer.KEY_LENGTH]).publicKey().toBase58();
+    for (final var encoding : List.of(PrivateKeyEncoding.base64PrivateKey, PrivateKeyEncoding.base58PrivateKey)) {
+      for (final int length : new int[]{0, 31}) {
+        final byte[] cut = Arrays.copyOf(privateKey, length);
+        final String secret = encoding == PrivateKeyEncoding.base64PrivateKey
+            ? Base64.getEncoder().encodeToString(cut)
+            : Base58.encode(cut);
+        final var refused = assertThrowsExactly(IllegalArgumentException.class, () -> encoding.parseSecret(secret));
+        assertEquals("Private key needs 32 bytes, but only " + length + " are available.", refused.getMessage());
+      }
+      final String json = """
+          {"pubKey":"%s","encoding":"%s","secret":""}""".formatted(zeroKeyPubKey, encoding);
+      final var refused = assertThrowsExactly(
+          IllegalArgumentException.class, () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)));
+      assertEquals("Private key needs 32 bytes, but only 0 are available.", refused.getMessage());
+    }
+  }
 
   @Test
   void parseSecretJsonKeyPairArray() {

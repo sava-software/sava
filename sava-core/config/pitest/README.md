@@ -628,10 +628,12 @@ Mutator set: `STRONGER,EXPERIMENTAL_NAKED_RECEIVER` — the latter fired in the
   - Invalidated if: an overload starts validating a key it did not derive, or
     `Ed25519Util.generatePublicKey` stops matching RFC 8032 (the ed25519 suite's keygen
     vectors and Bouncy Castle differentials).
-- **`# self-check on a derived pair`** — `Signer.createFromPrivateKey`,
-  `Signer.createKeyPairBytesFromPrivateKey` and `Signer.generatePrivateKeyPairBytes`,
-  `VoidMethodCallMutator` each: the `validateKeyPair` call on the pair the method has
-  just built, removed.
+- **`# self-check on a derived pair`** — the `validateKeyPair` call on the pair just
+  built, removed, `VoidMethodCallMutator`, in two places: the function
+  `Signer.createFromPrivateKey` hands to `KeyPairSigner.useAndClear`, and the one
+  `Signer.createKeyPairBytesFromPrivateKey` hands to `KeyPairSigner.returnOrClear`.
+  `Signer.generatePrivateKeyPairBytes` builds its pair through the second and makes no
+  such call of its own.
   - Reason: the pair's public half was derived from the same 32 bytes one statement
     earlier. `validateKeyPair(byte[])` repeats the same deterministic `Ed25519Util`
     derivation, `validateKeyPair(byte[], byte[])` repeats it with Bouncy Castle, which
@@ -640,7 +642,8 @@ Mutator set: `STRONGER,EXPERIMENTAL_NAKED_RECEIVER` — the latter fired in the
     `generatePrivateKeyPairBytes` derive from an array of their own; only a thread
     writing the caller's array between the two reads in
     `createKeyPairBytesFromPrivateKey` could make that pair disagree, and no
-    deterministic test can schedule that write.
+    deterministic test can schedule that write. When it does, the pair is zeroed and
+    the mismatch thrown, which `SignerSecretClearingTest` tests on the helper.
   - Oracle: the agreement is pinned by the ed25519 suite
     (`Ed25519UtilTests.generatePublicKeyMatchesRfc8032TestVectors`, its two Bouncy
     Castle differentials and the `Ed25519Fuzz` keygen target) and re-checked here by
@@ -736,28 +739,9 @@ Mutator set: `STRONGER,EXPERIMENTAL_NAKED_RECEIVER` — the latter fired in the
 package since 2026-08-04 (`HARDENING_NOTES.md` §pitestVanity records the
 retired `Subsequence*` allowlist).
 
-### Accepted families
+No accepted mutants since 2026-11-18, so there is no `vanity-accepted.csv` and no
+provenance pair: the prune writer removed both with the last row (History).
 
-- **`# unreachable library self-check`** — `BaseMaskWorker.queueResult`
-  `RemoveConditionalMutator_EQUAL_ELSE` on the throw when the library verifier rejects the
-  `sigVerify` signature.
-  - Reason: by then `Signer.createFromKeyPair` has re-derived the public half with Bouncy
-    Castle and validated it, and the signature is SunEC's, through the provider object
-    `SunCrypto` resolves once at class initialisation. Bouncy Castle's lightweight
-    verifier can reject it only if one of the two libraries is defective, or if the
-    provider named "SunEC" was replaced before `SunCrypto` initialised, the one
-    configuration a caller could arrange and one these suites decline to install:
-    provider replacement in the vanity tests (`FoundKeySelfCheckTests`) is used to drive
-    the JDK verifier's own rejection branch, which resolves its provider per call, not
-    to corrupt the signer.
-  - Oracle: none executable short of that replacement. The checks beside it are killed
-    through the seams they do have, in `FoundKeySelfCheckTests`:
-    `sigVerifyRefusesAPairTheJdkVerifierRejects` for the JDK verifier, which
-    `Signature.getInstance("Ed25519")` resolves by provider preference order, and
-    `aPairWhosePrivateHalfNoLongerDerivesItsPublicHalfIsRefused` for the key-pair check
-    through a caller-supplied `SecureRandom` that keeps the seed buffer.
-  - Invalidated if: the signer or verifier is resolved per call through a provider the
-    caller can set, or the self-check gains a seam.
 ### Audited timeouts
 
 None since 2026-10-07. The four cap-destroying members of `MaskWorker.run` and
@@ -786,6 +770,27 @@ provenance pair.
   two matching history-free previews, under the owner's 2026-10-07 rule that the licensed
   toolchain is the population of record, as `Lamports.amount`'s twin did that day in
   sava-rpc; the family keeps its boundary members.
+- 2026-11-18, vanity: `# unreachable library self-check` (`BaseMaskWorker.queueResult`
+  `RemoveConditionalMutator_EQUAL_ELSE`, the throw when the library verifier rejects the
+  `sigVerify` signature) had been accepted on the argument that no test could make that
+  verifier reject a signature the worker made: `Signer` signs with SunEC by name and the
+  library verifies with Bouncy Castle, so the provider swap that drives the JDK verifier's
+  branch does not reach it. Its "invalidated if" clause named the self-check gaining a seam.
+  The two signature checks moved into `BaseMaskWorker.checkSignature`, which is handed the
+  public key and the signature, and
+  `FoundKeySelfCheckTests.aSignatureTheLibraryVerifierRejectsIsRefusedNamingThePublicKey`
+  hands it a signature one bit off and the same key's signature of another message. The
+  mutant read `KILLED` on every fresh history-free run of that gate, and the row left
+  through the prune writer after matching previews, with the baseline file and its
+  provenance pair.
+- 2026-11-18, accounts: the three `# self-check on a derived pair` rows named
+  `Signer.createFromPrivateKey`, `createKeyPairBytesFromPrivateKey` and
+  `generatePrivateKeyPairBytes`. Since the private-key copies go through
+  `KeyPairSigner.useAndClear` and `returnOrClear`, the `validateKeyPair` call sits in the
+  function each of the first two hands to its helper, and the third makes no such call. The
+  two calls were recorded under the lambda bodies' names through the union writer, with the
+  family's label, and the three old rows left through the prune writer after matching
+  history-free previews. The family's argument above is unchanged.
 - 2026-10-07, pbkdf: `# wipe preceded by the JCE` (`PBKDFEncryption.decrypt`
   `VoidMethodCallMutator`, the password overload's `finally` wipe) was withdrawn in review.
   The argument held only on paths that reach `Cipher.init`, where SunJCE zeroes the raw

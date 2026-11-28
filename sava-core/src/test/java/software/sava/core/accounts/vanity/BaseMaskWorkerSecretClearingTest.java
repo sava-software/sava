@@ -1,10 +1,13 @@
 package software.sava.core.accounts.vanity;
 
 import org.junit.jupiter.api.Test;
+import software.sava.core.crypto.RecordingSha512;
 
 import java.lang.reflect.Field;
+import java.security.DigestException;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -21,6 +24,29 @@ final class BaseMaskWorkerSecretClearingTest {
     final Field field = BaseMaskWorker.class.getDeclaredField(name);
     field.setAccessible(true);
     return (byte[]) field.get(worker);
+  }
+
+  /// The worker's digest keeps the last seed and its hash until it is reset, and a reset after
+  /// `digest(...)` cannot be read back from the worker's own digest, so the clearing is checked on
+  /// a digest that records its calls. `mutablePublicKey` holds the clamped scalar while a
+  /// derivation runs, and still does when one is cut short before the worker overwrites it.
+  @Test
+  void clearSecretsResetsTheDigestAndZeroesTheSeedItsHashAndTheScalar() throws DigestException {
+    final var digest = new RecordingSha512();
+    final byte[] privateKey = new byte[32];
+    Arrays.fill(privateKey, (byte) 7);
+    final byte[] mutableKeyPair = new byte[64];
+    digest.update(privateKey, 0, 32);
+    digest.digest(mutableKeyPair, 0, 64);
+    assertFalse(Arrays.equals(new byte[64], mutableKeyPair));
+    final byte[] mutablePublicKey = Arrays.copyOf(mutableKeyPair, 32);
+
+    BaseMaskWorker.clearSecrets(digest, privateKey, mutableKeyPair, mutablePublicKey);
+
+    assertEquals(List.of("update", "digest", "reset"), digest.calls());
+    assertArrayEquals(new byte[32], privateKey);
+    assertArrayEquals(new byte[64], mutableKeyPair);
+    assertArrayEquals(new byte[32], mutablePublicKey);
   }
 
   @Test
@@ -87,5 +113,7 @@ final class BaseMaskWorkerSecretClearingTest {
     assertEquals(16, entropy.draws(), "the search ended at its cap");
     assertArrayEquals(new byte[32], secretField(exhausted, "privateKey"));
     assertArrayEquals(new byte[64], secretField(exhausted, "mutableKeyPair"));
+    // the search for a tail of eight characters leaves the last key partly encoded in this array
+    assertArrayEquals(new byte[32], secretField(exhausted, "mutablePublicKey"));
   }
 }

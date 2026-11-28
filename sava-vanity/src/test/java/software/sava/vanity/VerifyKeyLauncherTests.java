@@ -213,6 +213,125 @@ final class VerifyKeyLauncherTests {
     }
   }
 
+  /// Whether either stream shows the password: as it is, quoted, or as xtrace prints the
+  /// right-hand side of a comparison, with a backslash before every character.
+  private static boolean showsPassword(final Subprocess.Result result) {
+    final var asciiPrefix = PASSWORD.substring(0, PASSWORD.indexOf('é'));
+    for (final var stream : new String[]{result.out(), result.err()}) {
+      if (stream.contains(PASSWORD) || stream.contains(asciiPrefix) || stream.replace("\\", "").contains(asciiPrefix)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// `genKeys.sh` exports the password as `SAVA_VANITY_ENCRYPT_PASSWORD` before it builds the
+  /// local runtime. The build has no use for it, so `gradlew` is started with that variable
+  /// unset, and the runtime after it still gets it.
+  @Test
+  void generatorDoesNotPassItsPasswordExportToTheBuild() throws Exception {
+    final var result = harness.invokeGenerator(Map.of("TEST_PASSWORD", PASSWORD), "--build", "--passwordEnv=TEST_PASSWORD");
+    assertEquals(0, result.status(), result.err());
+    final var calls = harness.calls();
+    assertEquals(2, calls.size(), calls::toString);
+    assertEquals("gradlew", calls.get(0).program());
+    assertNull(calls.get(0).password(), "the build must not inherit the script's export");
+    assertEquals("java", calls.get(1).program());
+    assertEquals(PASSWORD, calls.get(1).password());
+  }
+
+  /// `genKeys.sh` traces its launch with `set -x`, and a trace prints the operands of every test
+  /// it evaluates. Nothing after that line may read the password itself: not one the caller
+  /// already exported, and not one named by `--passwordEnv`; not in the Docker branch, with the
+  /// image present or built first, and not in the local one. The runtime is still handed the
+  /// password in its environment, Docker by the variable's name, and never among the arguments.
+  @Test
+  void generatorTraceOmitsThePassword() throws Exception {
+    final var sources = Map.of(
+        "--encrypt", Map.of(PASSWORD_ENV, PASSWORD),
+        "--passwordEnv=TEST_PASSWORD", Map.of("TEST_PASSWORD", PASSWORD)
+    );
+    final var launches = new String[][]{{"--docker=synthetic:test"}, {"--docker=synthetic:test", "--build"}, {}, {"--build"}};
+    for (final var source : sources.entrySet()) {
+      for (final var launch : launches) {
+        final var options = new ArrayList<>(List.of(launch));
+        options.add(source.getKey());
+        final var context = String.join(" ", options);
+        final boolean docker = launch.length > 0 && launch[0].startsWith("--docker");
+        harness.resetCalls();
+        final var result = harness.invokeGenerator(source.getValue(), options.toArray(String[]::new));
+        assertEquals(0, result.status(), () -> context + ": " + result.err());
+        assertTrue(result.err().contains(docker ? "+ docker run" : "/bin/java "), () -> context + ": the launch is traced: " + result.err());
+        assertFalse(showsPassword(result), () -> context + ": the trace must not print the password");
+
+        final var run = harness.calls().getLast();
+        assertEquals(docker ? "docker" : "java", run.program(), context);
+        assertEquals(PASSWORD, run.password(), context);
+        assertFalse(run.args().contains(PASSWORD), () -> context + ": the password must never be an argument");
+        if (docker) {
+          assertEquals("run", run.args().getFirst(), context);
+          assertEquals(PASSWORD_ENV, run.args().get(run.indexOf("-e") + 1), context);
+          assertFalse(run.args().contains("-it"), () -> context + ": a supplied password needs no terminal");
+        }
+      }
+    }
+
+    // with no password to hand over, or an empty one, the runtime prompts: a terminal, no variable
+    for (final var environment : List.of(Map.<String, String>of(), Map.of(PASSWORD_ENV, ""))) {
+      harness.resetCalls();
+      final var prompting = harness.invokeGenerator(environment, "--docker=synthetic:test", "--encrypt");
+      assertEquals(0, prompting.status(), prompting.err());
+      final var run = harness.calls().getLast();
+      assertEquals("run", run.args().getFirst());
+      assertTrue(run.args().contains("-it"), () -> environment + ": a prompt needs a terminal: " + run.args());
+      assertFalse(run.args().contains("-e"), () -> environment + ": no variable to hand over: " + run.args());
+    }
+  }
+
+  /// A caller's `bash -x` does not make `genKeys.sh` print the password, which the script
+  /// switches tracing off before it reads; the launch is still traced by the script, and the
+  /// runtime is still handed the password. The refusals below do not repeat what they were given.
+  @Test
+  void generatorOmitsThePasswordFromACallersTraceAndFromTheseRefusals() throws Exception {
+    final var sources = Map.of(
+        "--encrypt", Map.of(PASSWORD_ENV, PASSWORD),
+        "--passwordEnv=TEST_PASSWORD", Map.of("TEST_PASSWORD", PASSWORD)
+    );
+    for (final var source : sources.entrySet()) {
+      harness.resetCalls();
+      final var traced = harness.invokeGeneratorTracing(source.getValue(), source.getKey());
+      assertEquals(0, traced.status(), () -> source.getKey() + ": " + traced.err());
+      assertTrue(traced.err().contains("/bin/java "), () -> source.getKey() + ": the launch is traced: " + traced.err());
+      assertFalse(showsPassword(traced), () -> source.getKey() + ": the caller's trace must not print the password");
+      assertEquals(PASSWORD, harness.calls().getLast().password(), source.getKey());
+    }
+
+    // the password as the value of the flag that asks for encryption, under a mistyped flag,
+    // where the name of a variable belongs (one that is no name, and one that could be), and bare
+    final var asAName = "synthetic_password_typed_as_a_name";
+    final var mistyped = Map.of(
+        "--encrypt=" + PASSWORD, "'--encrypt=[0|1]' or [true|false].",
+        "--pasword=" + PASSWORD, "Unsupported flag '--pasword'.",
+        "--passwordEnv=" + PASSWORD, "'--passwordEnv=ENV_VAR_NAME' requires the name of an environment variable.",
+        "--passwordEnv=" + asAName, "The environment variable named by '--passwordEnv' is empty or not set.",
+        PASSWORD, "Unhandled argument, all flags must begin with '--'."
+    );
+    for (final var refused : mistyped.entrySet()) {
+      for (final boolean trace : new boolean[]{false, true}) {
+        final var context = refused.getValue() + (trace ? " (traced)" : "");
+        harness.resetCalls();
+        final var result = trace
+            ? harness.invokeGeneratorTracing(Map.of(), refused.getKey())
+            : harness.invokeGenerator(Map.of(), refused.getKey());
+        assertNotEquals(0, result.status(), context);
+        assertEquals(refused.getValue() + "\n", result.out(), context);
+        assertFalse(showsPassword(result), () -> context + ": " + result.out() + result.err());
+        assertFalse((result.out() + result.err()).contains(asAName), () -> context + ": " + result.out() + result.err());
+        assertTrue(harness.calls().isEmpty(), () -> context + ": nothing may be launched");
+      }
+    }
+  }
+
   @Test
   void missingAndDirectoryKeys() throws Exception {
     for (final var key : new Path[]{harness.root().resolve("missing"), harness.root()}) {
