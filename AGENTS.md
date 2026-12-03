@@ -103,30 +103,31 @@ mutants are accepted and why — lives under "sava-specific hardening facts" aft
 template, and in the documents that section points to.
 
 <!-- hardening-template block:start -->
-- Work with the module's `test` task. The mutation suites are a final gate, run once per
-  unpushed range when the work is complete and reviewed, before the push: each
-  `pitest<Suite>` whose mutated code the range can reach, including suites in dependent
-  modules, plus `mutationOwnershipAudit` when production classes or target/exclusion
-  rules changed. Never per commit, amend or review round; a change the gate forces goes
-  back through review as a delta. `hardeningCertify` (or `:hardeningCertifyAll`) and
-  `fuzzAll` are the pre-release checks this repo's notes assign an owner to.
-- Test-only edits owe the suites whose mutated code those tests exercise; when scope
-  is unclear, run `./gradlew qualityGate` from the Gradle root. Doc and comment
-  edits owe no suite; a build-script edit only when it changes what
-  PIT is given. A change the gate forced owes it again by the same reachability rule
-  once reviewed. `pitest<Suite>Verify` answers one way: it keeps its report while only
-  recompiled Java sources changed and every recompiled class is byte-identical, which
-  proves that suite is owed nothing; a refusal (a moved line, a resource, a build
-  script, `src/main/java` under ArcMutate) names its cause and proves nothing by itself.
-- When the gate reports unkilled mutants, iterate on one cluster with
-  `-PmutateOnly=<class-glob>`. Before any record decision, re-run unscoped with
-  `-PnoMutationHistory`: a `[history]` report cannot support adding, removing, or
-  relabelling records.
+- Work with the module's `test` task; a push needs `check`. Unless it bumps sava-build
+  (next bullet) it owes no `pitest<Suite>`, no `qualityGate` and no record upkeep, and an
+  already-red suite does not hold it. No suite is owed per commit, amend or review round.
+- No CI workflow runs a mutation suite, even to report. The suites are a gate twice, both
+  local. At a release: `hardeningCertify` (or `:hardeningCertifyAll`), which must pass
+  first unless this repo's notes say only its owner consumes its releases; the owner may
+  then release first, and a failure gets a patch release. And every `pitest<Suite>` once
+  with `-PnoMutationHistory` before the push of a sava-build bump, unless the reachability
+  rule in sava-build's HARDENING.md (Lifecycle) says the bump owes none; a suite that run
+  finds red is fixed before the push, whichever change left it red. A change a gate forced
+  goes back through review as a delta and owes the gate again for the suites it can reach.
+- `pitest<Suite>Verify` answers one way: it keeps its report while only recompiled Java
+  sources changed and every recompiled class is byte-identical, which proves that suite is
+  owed nothing; a refusal names its cause and proves nothing by itself.
+- A scoped mutation run, `pitest<Suite> -PmutateOnly=<class-globs> -PnoMutationHistory`
+  over the classes being worked on, is a tool for writing tests: read it for what that
+  suite's tests miss in the code just written or fixed. It is expected after writing or
+  rewriting logic whose wrong answer is silent, and after a bug fix to see what they miss
+  in the fix; elsewhere it is optional. It never holds a push. Before any record decision,
+  re-run unscoped with `-PnoMutationHistory`: scoped and `[history]` reports support none.
 - An unkilled mutant has three outcomes: kill it with a test that asserts the
   property it breaks, refactor it out of existence, or accept it with a written
   reason in `config/pitest/README.md` and a family label on the row. Refreshes seed
   rows `# untriaged`; triage replaces that label. Never accept a `NO_COVERAGE`
-  mutant as equivalent; it is an untested line.
+  mutant as equivalent; it is an untested line. A scoped run lists accepted mutants too.
 - A mutant is a question, not a specification. State the intended property and an
   oracle independent of the implementation before writing the killing test. If they
   contradict current behaviour, prove the bug with a failing regression test first,
@@ -137,10 +138,9 @@ template, and in the documents that section points to.
   reviewed complete rewrite, and `pitest<Suite>BaselineRebase` follows a PIT,
   PIT-plugin/tool-artifact, ArcMutate-base, or certificate change. Never hand-edit
   baseline rows or provenance stamps.
-- Baseline keys are line-less (`class,method,mutator,STATUS`); `# line` tags are
-  review metadata that belong to their row: `BaselineRetag` refreshes them, a hand
-  edit is a hand-edited row. Identical rows are sibling mutants and the comparison
-  is a multiset: never hand-dedupe.
+- Baseline keys are line-less (`class,method,mutator,STATUS`); `# line` tags are review
+  metadata that belong to their row: a hand edit is a hand-edited row. Identical rows are
+  sibling mutants and the comparison is a multiset: never hand-dedupe.
 - `config/pitest/README.md` holds the arguments in force, each updated in place and
   never appended to as a pass report: a family's members, reason, oracle and the
   condition that invalidates it; an audited timeout's cause. The totals the build prints
@@ -161,8 +161,8 @@ template, and in the documents that section points to.
 - Fuzz findings become a committed seed input and a named regression test. Run
   `fuzzAll` locally with an explicit `-PmaxFuzzTime` and `-PmaxParallelFuzzTargets`
   before a release. Where one thing has two representations, fuzz the differential.
-- `./gradlew :module:hardeningHelp` lists the installed tasks and options;
-  sava-build's HARDENING.md holds the argument behind every rule above.
+- `./gradlew :module:hardeningHelp` lists the installed tasks and options and locates
+  sava-build's HARDENING.md, which argues every rule above and lists what a release owes.
 <!-- hardening-template block:end -->
 
 ### sava-specific hardening facts
@@ -181,14 +181,13 @@ fails the build. Per-suite scope decisions, deviations and the full per-package 
 are in `HARDENING_NOTES.md`; every accepted mutant's written reason is in the owning
 module's `config/pitest/README.md`.
 
-**Whole-population ownership, closed 2026-08-04.** `mutationOwnershipAudit` — advisory
-on its own, mandatory under `hardeningCertify` — reported 56 production classes owned by
-no suite (45 in sava-core, 11 in sava-rpc). All 56 were closed by *targeting* them, not
-by declining them: the five suites above were added and `pitestVanity` was widened from
-its `Subsequence*` allowlist to the whole package. The audit now reports **0 explicitly
-declined** in both modules, so this repo carries no `declineExclusionAudit` record at
-all, and the honest reading of a green certification is that every compiled production
-class sits in some suite's target universe.
+**Whole-population ownership, closed 2026-08-04.** `mutationOwnershipAudit` reported 56
+production classes owned by no suite (45 in sava-core, 11 in sava-rpc). All 56 were closed
+by *targeting* them, not by declining them: the five suites above were added and
+`pitestVanity` was widened from its `Subsequence*` allowlist to the whole package. The
+audit now reports **0 explicitly declined** in both modules, so this repo carries no
+`declineExclusionAudit` record at all, and the honest reading of a green certification is
+that every compiled production class sits in some suite's target universe.
 
 **Where the gate runs.** CI runs only `check` — serialized PIT is too slow for hosted
 runners — so `hardeningCertify`, `verificationKeyStatus` from the root (it asks the key
@@ -373,8 +372,8 @@ just new prose. Print the template the *installed* plugin carries rather than
 copying a possibly newer block out of sava-build's moving `main`.
 
 **This repo pins a published sava-build release.** The three pins — both ids in the root
-`settings.gradle.kts` and the one in `jmh/build.gradle.kts` — read `21.8.10`, adopted on
-2026-11-28; `HARDENING_NOTES.md` records the resolved jar's SHA-256 and attestation. **The
+`settings.gradle.kts` and the one in `jmh/build.gradle.kts` — read `21.8.11`, adopted on
+2026-12-03; `HARDENING_NOTES.md` records the resolved jar's SHA-256 and attestation. **The
 pins must move together**; a settings-only bump has silently missed the jmh pin more than
 once. `jmh/build.gradle.kts` also declares the JMH Gradle plugin,
 `id("me.champeau.jmh") ... apply false`, which is not a sava-build pin: it is held at
@@ -382,9 +381,9 @@ once. `jmh/build.gradle.kts` also declares the JMH Gradle plugin,
 tag, and when that version moves, the declaration and the plugin's policy pins (jar,
 module metadata, marker POM, sources jar) move with it. The root `settings.gradle.kts`
 holds a second declaration that is not a sava-build pin, the dependency-analysis plugin,
-loaded only under `-PdependencyAudit` and held at `dependency-analysis-gradle-plugin` in
-the same catalog: when that version moves, the declaration moves with it, and the policy
-takes the newer chain in the same commit, from a run with the property set, the only kind
+loaded only under `-PdependencyAudit`. It names no version: since 21.8.11 sava-build's
+published module constrains the plugin, so its version moves with the pins, and the policy
+takes a newer chain in the adoption commit, from a run with the property set, the only kind
 that resolves it. This combination resolves from the ordinary published repository;
 `-PsavaBuildLocalRepo` is needed only while evaluating an unpublished candidate. The
 sequence for the next bump is: move all three pins, run

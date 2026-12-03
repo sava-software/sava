@@ -926,11 +926,10 @@ convention when extending them:
 - Randomized tests seed a `Random` from `SecureRandom` and embed the seed in failure
   messages; replay a failure by pinning the seed.
 
-Verification tasks (not part of `test`; when each is owed is the gate rule in
-`AGENTS.md`: the suite once per unpushed range, after review and before the push, and
-the fuzz target in the local campaign before a release). Both are provided by the
-shared `software.sava.build.feature.hardening` convention plugin (sava-build repo) and
-configured via the `hardening {}` block in `sava-core/build.gradle.kts`:
+Verification tasks (not part of `test`; `AGENTS.md` says when each is owed). Both are
+provided by the shared `software.sava.build.feature.hardening` convention plugin
+(sava-build repo) and configured via the `hardening {}` block in
+`sava-core/build.gradle.kts`:
 
 - `./gradlew :sava-core:pitestEncoding` — PIT mutation testing of the four classes against
   their tests; report in `sava-core/build/reports/pitest/encoding`. Baseline (2026-07-16,
@@ -1356,5 +1355,4 @@ git -C <solana-sdk-clone> diff 4fb3a9a3..HEAD -- \
    pins stay green after upstream adds a variant until someone bumps them, so the fixture
    is the regression gate and this step is the discovery.
 7. Run `./gradlew :sava-core:test :sava-rpc:test` (integration tests via `integ.sh`).
-8. Before pushing, the mutation gate in `AGENTS.md` ("Quality gate & mutation ratchet")
-   applies once to the whole unpushed range, after review.
+8. `AGENTS.md` ("Quality gate & mutation ratchet") says which mutation runs the work owes.

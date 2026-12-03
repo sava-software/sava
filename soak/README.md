@@ -439,8 +439,7 @@ why `controls.tsv` carries a `filter-typo` row whose whole job is to prove that 
    the corpus test inside `check`.
 4. Per `../AGENTS.md`'s published-library rule: state the property and its independent
    oracle; if the oracle contradicts current behaviour, **pin it with a test, document it at
-   the declaration, and report it** — do not change what an existing signature returns. Then
-   run the owning mutation suites as reachability dictates.
+   the declaration, and report it** — do not change what an existing signature returns.
 5. The soak harness itself is never the regression test.
 
 No finding is reported to the owner until it reproduces and its frames have been read. A

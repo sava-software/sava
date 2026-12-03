@@ -61,19 +61,19 @@ pluginManagement {
 // among them, neither resolves nor loads it, and has no 'checkModuleDirectivesScope'.
 //   ./gradlew -PdependencyAudit checkModuleDirectivesScope
 // Any value turns the audit on, '=false' included, so never set the property in a
-// gradle.properties file or in a workflow that publishes. The version is
-// 'dependency-analysis-gradle-plugin' in sava-build's gradle/libs.versions.toml at the tag
-// pinned below, and the verification policy trusts the plugin's chain, which only an audit
-// run resolves (gradle/verification/README.md).
+// gradle.properties file or in a workflow that publishes. The declaration names no
+// version: the sava-build module pinned below constrains it (its README, "Dependency
+// analysis"). The verification policy trusts the plugin's chain, which only an audit run
+// resolves (gradle/verification/README.md).
 buildscript {
   if (providers.gradleProperty("dependencyAudit").isPresent) {
-    dependencies { classpath("com.autonomousapps:dependency-analysis-gradle-plugin:3.20.4") }
+    dependencies { classpath("com.autonomousapps:dependency-analysis-gradle-plugin") }
   }
 }
 
 plugins {
-  id("software.sava.build") version "21.8.10"
-  id("software.sava.build.feature.jdk-provisioning") version "21.8.10"
+  id("software.sava.build") version "21.8.11"
+  id("software.sava.build.feature.jdk-provisioning") version "21.8.11"
 }
 
 if (providers.gradleProperty("dependencyAudit").isPresent) {

@@ -9,6 +9,48 @@ Suites target by package wildcard with explicit exclusions, never an allowlist,
 so a new class in a covered package is mutated by default. Packages without a
 suite are deliberate scope decisions rather than omissions.
 
+## Released sava-build 21.8.11 — 2026-12-03
+
+All three plugin pins advance from 21.8.10 to the published `software.sava:sava-build:21.8.11`.
+`:sava-core:savaBuildIdentity` reported that coordinate, `local override: inactive`, and loaded
+JAR SHA-256 `ea0f77d80a2fa64493bb5ef1c0e17d0826c56a35ae076fb02a58e1fd531b0116`.
+`gh attestation verify`, with `--signer-workflow` and `--source-ref refs/tags/21.8.11`, verified
+SLSA v1 provenance from `.github/workflows/gradle_plugin_publish.yml` at the tag's commit,
+`3af5063fa73e53a0c522f91d37a117ebc2434cd7`, for the jar and its sources jar.
+
+sava-build's published module now constrains the dependency-analysis plugin, so
+`settings.gradle.kts` declares it without a version. With `:3.20.4` left on the line the
+constraint's 3.21.0 loads anyway and nothing says so (a trial against the unreleased build,
+2026-12-02).
+
+The agent block in `AGENTS.md` is the one the installed plugin prints. It ends the mutation
+gate before every push, so the copies of that gate in `AGAVE_SYNC.md` and `soak/README.md`
+are removed. The new block asks nothing else of this repository: no CI workflow here runs a
+mutation suite, and no note says that only the owner consumes sava's releases, so a release
+waits for `hardeningCertify`.
+
+No mutation suite ran for this bump. That is a reading of the block's upgrade rule and of
+HARDENING.md's Lifecycle section at the tag, not a measurement. The compare lists 20 files
+(`gh api 'repos/sava-software/sava-build/compare/21.8.10...21.8.11' --jq '.files[].filename'`),
+eight of them sava-build's own tests. The three under `src/main` change printed text only: one
+item of the `hardeningInit` checklist, `hardeningHelp`, and the sentence a Verify prints when
+it cannot keep its report. `build.gradle.kts` and `gradle/libs.versions.toml` add the
+constraint and move its version, which only an invocation with `-PdependencyAudit` resolves,
+and no mutation run here passes it. The wrapper properties are sava-build's own build, and
+the rest are documents, the release manifest and a CI workflow. No tool version moved, so no
+suite's toolchain record changes and no `BaselineRebase` follows.
+
+Strict throughout, with no lenient flag and no local repo. Root `check
+resolveVerificationTools` without the configuration cache and with `--rerun-tasks`: 2,405
+tests, 2,403 passed and two environment-gated ones skipped; `:verificationPolicy` and both
+`docsInSync` tasks passed. From an empty Gradle home: the same two tasks, `-p jmh check
+jmhJar`, `-p soak classes jar soakModulePath` and the audit run, with no refusal. Against the
+21.8.9 adoption's cold run the audit alone resolves the same modules, but for the plugin at
+3.21.0 and `com.autonomousapps:antlr` at 4.13.2.3, so the policy, the keyring and the
+version-scoped list are unchanged. Not run: a write run, `verificationKeyStatus`,
+certification and fuzzing. The logs are under
+`~/hardening-evidence/sava/2026-12-03/adopt-21.8.11/`.
+
 ## Released sava-build 21.8.10 — 2026-11-28
 
 All three plugin pins advance from 21.8.9 to the published `software.sava:sava-build:21.8.10`.
@@ -1211,9 +1253,8 @@ from a downstream Rust adaptation's practice).
   code exercised only through them reads `NO_COVERAGE` despite being
   exercised for real.
 - **Unowned packages — closed 2026-08-04, this edge is gone.** The candidate
-  plugin's `mutationOwnershipAudit` (advisory alone, mandatory under
-  `hardeningCertify`) put a number on what "deliberate scope decision" had been
-  costing: **56 production classes** owned by no suite — 45 in sava-core
+  plugin's `mutationOwnershipAudit` put a number on what "deliberate scope decision"
+  had been costing: **56 production classes** owned by no suite — 45 in sava-core
   (`accounts` 11, `accounts.vanity` 11, `accounts.sysvar` 9, `accounts.pbkdf` 6,
   `rpc` 3, `serial` 2, `programs` 2, `zk` 1) and 11 in sava-rpc
   (`json.PrivateKeyEncoding` and its nests, `json.PublicKeyEncoding`,

@@ -50,7 +50,7 @@ No ordinary build resolves the dependency-analysis plugin either. Since sava-bui
 which stopped shipping it, the root `settings.gradle.kts` puts the plugin on the settings
 classpath only under `-PdependencyAudit`, for the release checklist's
 `checkModuleDirectivesScope` (`AGENTS.md`, "Where the gate runs"). The policy keeps the
-plugin's chain for that run. Measured at the 21.8.9 adoption (plugin 3.20.4) from an
+plugin's chain for that run. Measured at the 21.8.11 adoption (plugin 3.21.0) from an
 empty Gradle home, the audit run alone meets the rules for `com.autonomousapps`,
 `com.squareup.okio`, `com.squareup.moshi` and `com.squareup:kotlinpoet`/`kotlinpoet-jvm`
 (one Square key), `dev.zacsweers.moshix`, `com.github.ben-manes.caffeine:caffeine`,
