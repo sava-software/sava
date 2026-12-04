@@ -1,6 +1,7 @@
 package software.sava.rpc.json.http.response;
 
 import org.junit.jupiter.api.Test;
+import software.sava.core.accounts.PublicKey;
 import systems.comodal.jsoniter.JsonIterator;
 
 import java.util.Map;
@@ -92,24 +93,28 @@ final class Agave45RewardsTests {
   void rewardsKeepSeparateEntriesForOneStakeAccountAndSignedVatDebits() {
     final var rewards = TxReward.parseRewards(JsonIterator.parse("""
         [
-          {"pubkey":"So11111111111111111111111111111111111111112",
-           "rewardType":"Staking","lamports":100,"postBalance":500,"commissionBps":525},
-          {"pubkey":"So11111111111111111111111111111111111111112",
-           "rewardType":"BlockRevenueSharing","lamports":20,"postBalance":520,"commissionBps":625},
+          {"pubkey":"So11111111111111111111111111111111111111112","rewardType":"Staking",
+           "lamports":100,"postBalance":520,"commission":null},
+          {"pubkey":"So11111111111111111111111111111111111111112","rewardType":"BlockRevenueSharing",
+           "lamports":20,"postBalance":520,"commission":null},
           {"pubkey":"11111111111111111111111111111111",
            "rewardType":"VATDebit","lamports":-800000000,"postBalance":900000000,"commission":null}
         ]"""));
     assertEquals(3, rewards.size());
+    final var stakeAccount = PublicKey.fromBase58Encoded("So11111111111111111111111111111111111111112");
     final var inflation = rewards.getFirst();
     final var blockRevenue = rewards.get(1);
-    assertEquals(inflation.publicKey(), blockRevenue.publicKey());
+    assertEquals(stakeAccount, inflation.publicKey());
+    assertEquals(stakeAccount, blockRevenue.publicKey());
     assertEquals(RewardType.STAKING, inflation.rewardType());
     assertEquals(100, inflation.lamports());
+    assertEquals(520, inflation.postBalance());
+    // Agave gives the block-revenue entry its stake entry's final balance and no commission.
     assertEquals(RewardType.BLOCK_REVENUE_SHARING, blockRevenue.rewardType());
     assertEquals(20, blockRevenue.lamports());
     assertEquals(520, blockRevenue.postBalance());
-    assertEquals(625, blockRevenue.commission());
-    assertTrue(blockRevenue.commissionBps());
+    assertEquals(0, blockRevenue.commission());
+    assertFalse(blockRevenue.commissionBps());
     final var vat = rewards.getLast();
     assertEquals(RewardType.VAT_DEBIT, vat.rewardType());
     assertEquals(-800_000_000, vat.lamports());
