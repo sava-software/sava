@@ -22,8 +22,8 @@ final class Agave45RewardsTests {
           {"amount":120,"effectiveSlot":900,"epoch":12,"postBalance":520,"commission":5},
           {"amount":120,"blockRewardAmount":null},
           {"amount":120,"blockRewardAmount":0},
-          {"blockRewardAmount":20,"commissionBps":525,"amount":120,"effectiveSlot":901,
-           "epoch":13,"postBalance":521,"commission":5,"futureField":{"ignored":[1,2]}},
+          {"blockRewardAmount":20,"amount":120,"effectiveSlot":901,
+           "epoch":13,"postBalance":521,"commission":null,"futureField":{"ignored":[1,2]}},
           null
         ]"""));
 
@@ -42,8 +42,8 @@ final class Agave45RewardsTests {
     assertEquals(901, shared.effectiveSlot());
     assertEquals(13, shared.epoch());
     assertEquals(521, shared.postBalance());
-    assertEquals(525, shared.commission());
-    assertTrue(shared.commissionBps());
+    assertEquals(0, shared.commission());
+    assertFalse(shared.commissionBps());
     assertEquals(new InflationReward(0, 0, 0, 0, 0, false), rewards.getLast());
   }
 
