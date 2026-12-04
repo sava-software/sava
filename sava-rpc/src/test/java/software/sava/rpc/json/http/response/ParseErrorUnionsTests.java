@@ -84,7 +84,7 @@ final class ParseErrorUnionsTests {
     assertEquals(new TransactionError.Unknown("BrandNewError"), error);
 
     var ixError = IxError.parseError(JsonIterator.parse("\"BorshIoError\""));
-    assertEquals(new IxError.BorshIoError(null), ixError);
+    assertEquals(new IxError.BorshIoError(), ixError);
 
     ixError = IxError.parseError(JsonIterator.parse("\"BrandNewIxError\""));
     assertEquals(new IxError.Unknown("BrandNewIxError"), ixError);

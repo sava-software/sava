@@ -243,11 +243,26 @@ public sealed interface IxError permits
     static final IncorrectAuthority INSTANCE = new IncorrectAuthority();
   }
 
+  /// The `error` component is deprecated for removal. A record pattern
+  /// `BorshIoError(String error)` will stop compiling with it and gets no compiler warning
+  /// until then: match the type instead.
   record BorshIoError(String error) implements IxError {
 
-    /// @deprecated Current Agave nodes emit a payload-free error, including when serving
+    /// The payload-free error, the only form Agave 3.0 and later nodes report.
+    public BorshIoError() {
+      this(null);
+    }
+
+    /// @deprecated The `error` component will be removed with [#error()]. Construct with
+    /// [#BorshIoError()].
+    @Deprecated(forRemoval = true)
+    public BorshIoError {
+    }
+
+    /// @deprecated Agave 3.0 and later nodes emit a payload-free error, including when serving
     /// historical transactions. Match [BorshIoError] itself; consult simulation or transaction
-    /// logs for diagnostics. This accessor retains text only when parsing saved older replies.
+    /// logs for diagnostics. This accessor returns text only for a reply an Agave 2.3 or older
+    /// node produced.
     @Deprecated(forRemoval = true)
     @Override
     public String error() {
@@ -408,8 +423,7 @@ public sealed interface IxError permits
       ProgramFailedToCompile.INSTANCE,
       Immutable.INSTANCE,
       IncorrectAuthority.INSTANCE,
-      // Unit variant as of solana-sdk v3; the String payload only appears in historical data.
-      new BorshIoError(null),
+      new BorshIoError(),
       AccountNotRentExempt.INSTANCE,
       InvalidAccountOwner.INSTANCE,
       ArithmeticOverflow.INSTANCE,
