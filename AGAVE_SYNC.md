@@ -247,8 +247,10 @@ Other review outcomes and owner decisions:
 | Obsolete RPC errors | Deprecated `TransactionPrecompileVerificationFailure` (`-32006`) and `TransactionSignatureLenMismatch` (`-32013`) for removal. Neither has a producer at 4.4.1, 4.5 beta.0 or current master. `46b71e05ed` (2025-03-26) moved precompile verification into SVM; its failures now appear in simulation errors. Signature-count errors use decoding/sanitization failures (`-32602`); the old code was declared but not wired into the RPC call site. Parsing old replies remains supported. |
 | Borsh error message | Deprecated `IxError.BorshIoError`'s `error` component for removal, on its accessor and on the canonical constructor (a record pattern gets no javac warning either way; the type's javadoc says to match the type). The error variant and the old-reply parser stay, and a no-argument constructor builds the unit form. Current `UiTransactionError` deserialization normalizes the old string payload to the unit variant (`transaction-status-client-types/src/lib.rs`), including historical records; snapshot and storage-proto conversions also discard the string. A reply from an Agave 2.3 or older node (`solana-instruction` 2.3.0, `BorshIoError(String)`), saved or live, can still carry it. |
 
-No further unrepresented fields were found in the supported schemas beyond those above and
-the deliberate endpoint/encoding omissions. Deprecated transaction `status` is already
+No further unrepresented fields were found in the supported schemas beyond those above,
+the deliberate endpoint/encoding omissions, and a default simulation's inner instructions:
+Agave serves them parsed where it knows the program, and `InnerIx` keeps `programId` and
+`stackHeight` from that form and drops `program` and `parsed`. Deprecated transaction `status` is already
 omitted in favor of `err`. Transaction/instruction error variants are unchanged by the
 4.1.0/3.1.0 crate bumps. `getRankMap` is now named `getVatActiveSetRankMap` in 4.5 beta.0;
 the policy to omit this endpoint until a consumer needs it still applies. The older dated
