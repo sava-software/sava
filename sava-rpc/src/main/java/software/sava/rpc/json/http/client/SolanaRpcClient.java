@@ -433,7 +433,9 @@ public interface SolanaRpcClient {
 
   /// Lists the blocks from `startSlot` to the node's latest slot at `commitment`; see
   /// [#getBlocks(Commitment,long,long,BigInteger)].
-  CompletableFuture<long[]> getBlocks(final Commitment commitment, final long startSlot, final BigInteger minContextSlot);
+  CompletableFuture<long[]> getBlocks(final Commitment commitment,
+                                      final long startSlot,
+                                      final BigInteger minContextSlot);
 
   /// Lists the blocks from `startSlot` to `endSlot` at the client's default commitment; see
   /// [#getBlocks(Commitment,long,long,BigInteger)].
@@ -589,7 +591,7 @@ public interface SolanaRpcClient {
   }
 
   default CompletableFuture<Map<PublicKey, long[]>> getLeaderSchedule(final Commitment commitment,
-                                                                     final boolean keyByVoteAccount) {
+                                                                      final boolean keyByVoteAccount) {
     return getLeaderSchedule(commitment, null, null, keyByVoteAccount);
   }
 
@@ -598,13 +600,13 @@ public interface SolanaRpcClient {
   /// the returned keys are vote accounts. On 4.4 an identity absent from an available
   /// schedule fails with [RpcCustomError.LeaderScheduleIdentityNotFound].
   ///
-  /// @param slot `null` for the current epoch, otherwise an unsigned slot in a long's bits
+  /// @param slot     `null` for the current epoch, otherwise an unsigned slot in a long's bits
   /// @param identity `null` for all validators
   /// @return the schedule, or an empty map when the epoch's schedule is unavailable
   CompletableFuture<Map<PublicKey, long[]>> getLeaderSchedule(final Commitment commitment,
-                                                             final Long slot,
-                                                             final PublicKey identity,
-                                                             final boolean keyByVoteAccount);
+                                                              final Long slot,
+                                                              final PublicKey identity,
+                                                              final boolean keyByVoteAccount);
 
   CompletableFuture<Long> getMaxRetransmitSlot();
 
@@ -1524,7 +1526,7 @@ public interface SolanaRpcClient {
   /// [RpcCustomError.MinContextSlotNotReached]. Historical lookup can still return a
   /// finalized status from storage. Unknown signatures retain the original nil sentinel.
   ///
-  /// @param commitment `null` to omit it and use the server's historical processed default
+  /// @param commitment     `null` to omit it and use the server's historical processed default
   /// @param minContextSlot `null` to omit the minimum; zero is sent literally
   CompletableFuture<Map<String, TxStatus>> getSignatureStatuses(final Commitment commitment,
                                                                 final SequencedCollection<String> signatures,
@@ -1541,23 +1543,23 @@ public interface SolanaRpcClient {
   /// List counterpart of [#getSignatureStatuses(SequencedCollection,boolean,BigInteger)],
   /// preserving request order and using processed commitment.
   default CompletableFuture<List<TxStatus>> getSigStatusList(final SequencedCollection<String> signatures,
-                                                            final boolean searchTransactionHistory,
-                                                            final BigInteger minContextSlot) {
+                                                             final boolean searchTransactionHistory,
+                                                             final BigInteger minContextSlot) {
     return getSigStatusList(PROCESSED, signatures, searchTransactionHistory, minContextSlot);
   }
 
   default CompletableFuture<List<TxStatus>> getSigStatusList(final Commitment commitment,
-                                                            final SequencedCollection<String> signatures,
-                                                            final boolean searchTransactionHistory) {
+                                                             final SequencedCollection<String> signatures,
+                                                             final boolean searchTransactionHistory) {
     return getSigStatusList(commitment, signatures, searchTransactionHistory, null);
   }
 
   /// List counterpart of [#getSignatureStatuses(Commitment,SequencedCollection,boolean,BigInteger)],
   /// with the same server-version requirement, minimum-slot check and nil statuses.
   CompletableFuture<List<TxStatus>> getSigStatusList(final Commitment commitment,
-                                                    final SequencedCollection<String> signatures,
-                                                    final boolean searchTransactionHistory,
-                                                    final BigInteger minContextSlot);
+                                                     final SequencedCollection<String> signatures,
+                                                     final boolean searchTransactionHistory,
+                                                     final BigInteger minContextSlot);
 
   CompletableFuture<Long> getSlot();
 
@@ -2177,4 +2179,5 @@ public interface SolanaRpcClient {
                                                       final boolean innerInstructions,
                                                       final SequencedCollection<PublicKey> accounts,
                                                       final BigInteger minContextSlot);
+
 }

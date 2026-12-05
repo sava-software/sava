@@ -10,14 +10,14 @@ import java.util.List;
 import java.util.OptionalLong;
 import java.util.function.Supplier;
 
-/// @param amount        Total reward in lamports, including any shared block revenue.
-/// @param commission    Vote account commission when the reward was credited, in basis points if
+/// @param amount            Total reward in lamports, including any shared block revenue.
+/// @param commission        Vote account commission when the reward was credited, in basis points if
 ///                      [#commissionBps()], otherwise a percentage.
-/// @param commissionBps True if the commission is in basis points (SIMD-0291).
+/// @param commissionBps     True if the commission is in basis points (SIMD-0291).
 /// @param blockRewardAmount The shared block-revenue portion of [#amount()], in lamports. Empty
-///                          when absent (including Agave 4.4) or null; present zero means the node
-///                          reported no shared block revenue. A Solana `u64` carried as raw bits
-///                          in a `long`: use unsigned comparison and formatting.
+///                          when absent or null; present zero means the node reported no shared
+///                          block revenue. A Solana `u64` carried as raw bits in a `long`: use
+///                          unsigned comparison and formatting.
 public record InflationReward(long amount,
                               long effectiveSlot,
                               long epoch,

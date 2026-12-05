@@ -1501,6 +1501,46 @@ final class RoundTripRpcRequestTests extends RpcRequestTests {
     assertEquals(0, accountInfo.data().length);
   }
 
+  /// The accounts member is longer than the rest of the request body.
+  @Test
+  void simulateTransactionWithManyAccounts() {
+    final var base64EncodedTx = signedTransfer(4, 100_000_000L);
+    final var requested = new ArrayList<PublicKey>();
+    final var addresses = new StringBuilder();
+    final var states = new StringBuilder();
+    for (int i = 0; i < 16; ++i) {
+      final byte[] key = new byte[32];
+      Arrays.fill(key, (byte) (32 + i));
+      final var account = PublicKey.createPubKey(key);
+      requested.add(account);
+      addresses.append(i == 0 ? "\"" : ",\"").append(account).append('"');
+      states.append(i == 0 ? "" : ",").append("{\"lamports\":").append(100 + i)
+          .append(",\"owner\":\"11111111111111111111111111111111\",\"data\":[\"\",\"base64\"],"
+              + "\"executable\":false,\"rentEpoch\":0,\"space\":0}");
+    }
+
+    registerRequest("{\"jsonrpc\":\"2.0\",\"id\":995,\"method\":\"simulateTransaction\",\"params\":[\"" + base64EncodedTx
+            + "\",{\"encoding\":\"base64\",\"sigVerify\":false,\"replaceRecentBlockhash\":false,\"innerInstructions\":false,"
+            + "\"commitment\":\"finalized\",\"minContextSlot\":18446744073709551615,"
+            + "\"accounts\":{\"addresses\":[" + addresses + "],\"encoding\":\"base64\"}}]}",
+        "{\"jsonrpc\":\"2.0\",\"id\":995,\"result\":{\"context\":{\"slot\":42},\"value\":{\"accounts\":[" + states + "]}}}"
+    );
+
+    final var accounts = rpcClient.simulateTransaction(
+        Commitment.FINALIZED,
+        base64EncodedTx,
+        false,
+        false,
+        requested,
+        new BigInteger("18446744073709551615")
+    ).join().accounts();
+    assertEquals(16, accounts.size());
+    for (int i = 0; i < 16; ++i) {
+      assertEquals(requested.get(i), accounts.get(i).pubKey());
+      assertEquals(100 + i, accounts.get(i).lamports());
+    }
+  }
+
   /// The response was recorded against mainnet on 2026-07-13: a funded payer's transfer that named
   /// too few accounts, so the fee was charged and the instruction failed with `MissingAccount`. The
   /// transaction that produced it was lost, because the literal first committed with the response

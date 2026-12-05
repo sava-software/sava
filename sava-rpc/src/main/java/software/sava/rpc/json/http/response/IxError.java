@@ -248,7 +248,7 @@ public sealed interface IxError permits
   /// until then: match the type instead.
   record BorshIoError(String error) implements IxError {
 
-    /// The payload-free error, the only form Agave 3.0 and later nodes report.
+    /// The error without a payload.
     public BorshIoError() {
       this(null);
     }
@@ -259,10 +259,9 @@ public sealed interface IxError permits
     public BorshIoError {
     }
 
-    /// @deprecated Agave 3.0 and later nodes emit a payload-free error, including when serving
-    /// historical transactions. Match [BorshIoError] itself; consult simulation or transaction
-    /// logs for diagnostics. This accessor returns text only for a reply an Agave 2.3 or older
-    /// node produced.
+    /// @deprecated Solana's `InstructionError::BorshIoError` no longer carries a message, so
+    /// this accessor returns `null` unless the reply came from a node that still sent one.
+    /// Match [BorshIoError] itself; consult simulation or transaction logs for diagnostics.
     @Deprecated(forRemoval = true)
     @Override
     public String error() {

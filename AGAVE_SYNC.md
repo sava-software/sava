@@ -36,7 +36,7 @@ comparing.
   `jsonc !response` blocks).
 - **transaction-v1-examples** — `https://github.com/solana-foundation/transaction-v1-examples`
   — the Solana Foundation's SIMD-0385 examples: `@solana/kit`, Rust, Python and Go clients
-  driving a local 4.2.1 validator. `ts/kit/src/estimate.ts` is the reference for kit's v1
+  driving a local 4.2.1 validator. `transaction-v1/ts/kit/src/estimate.ts` is the reference for kit's v1
   resource-limit flow.
 
 Repo-relative paths below are prefixed with the repo name (e.g. `agave:rpc/src/rpc.rs`).
@@ -162,11 +162,11 @@ Agave canonical sources:
   `RpcBlockhash`, `RpcSupply`, `RpcVoteAccountStatus`, …).
 
 Coverage note (2026-10): the Java client implements the full active agave method set except
-the two Alpenglow-only methods, `getAgGenesisCert` (agave 4.2.0) and `getRankMap` (agave 4.5, in
-no release the public clusters ran as of 2026-10-24), both left out under the owner's policy in
+the two Alpenglow-only methods, `getAgGenesisCert` (agave 4.2.0) and `getVatActiveSetRankMap`
+(agave 4.5; `getRankMap` in its alphas), both left out under the owner's policy in
 the Alpenglow section, and `getBlockCommitment`, removed in 25.13.0 because Alpenglow nodes
-return no data for it (see Alpenglow); agave's deprecated methods are intentionally not
-implemented.
+return no data for it (see Alpenglow); the methods agave deprecated before 4.5 are intentionally
+not implemented. 4.5 deprecates six more, which stay implemented (see the 4.5.0-rc.1 sync pass).
 
 ### Agave 4.4 RPC readiness (2026-10-28)
 
@@ -200,12 +200,10 @@ the pinned transaction/instruction error enums need no new models for 4.4. The n
 interface methods are abstract: `SolanaRpcClient` and `SolanaRpcWebsocket` are implemented
 by sava, not by its users.
 
-The separate 4.5 alpha review found `getRankMap` (still deliberately omitted under
-the owner policy below) and `simulateTransaction.innerInstructionsEncoding`. The
-latter is not deployed on the checked public endpoints; supporting compiled inner
-instructions requires a distinct response path from the current resolved-instruction
-parser. Neither is part of the 4.4 rollout. Existing mainnet omissions such as
-`getAgGenesisCert` remain deliberate.
+The separate 4.5 review found `getRankMap` (still deliberately omitted under the
+owner policy below) and `simulateTransaction.innerInstructionsEncoding` (first in
+`v4.5.0-alpha.3`), which the client deliberately does not send: the review table below
+has the reason. Existing mainnet omissions such as `getAgGenesisCert` remain deliberate.
 
 ### Agave 4.5 reward support and RPC model review (2026-11-11)
 
@@ -238,8 +236,8 @@ Other review outcomes and owner decisions:
 | Surface | Finding and next step |
 | --- | --- |
 | `TokenAmount`, `AccountTokenAmount`, `TokenBalance` | Deliberately omit `uiAmountString` and `uiAmount` by owner decision (2026-11-11). Keep raw amounts, decimals and the existing decimal conversion; do not add server-adjusted UI amounts until a consumer requests them. This is not pending parity work. |
-| Simulation inner instructions | `innerInstructionsEncoding: json` (first in 4.5 alpha.3) can preserve compiled program/account indexes and instruction bytes. Implementation is isolated on `codex/compiled-simulation-instructions`, based on the same clean `main`, for a later release. It requires a supporting RPC endpoint, not a consensus feature activation. 4.4 ignores the unknown option and returns parsed instructions. Existing calls still receive the default `jsonParsed` shape. |
-| `TxSimulation.loadedAddresses` | Deliberately omitted from existing simulation calls (pinned in `RoundTripRpcRequestTests`); the separate compiled-simulation branch preserves them for v0 lookup-address resolution. v1 has no lookup tables. |
+| Simulation inner instructions | `innerInstructionsEncoding: json` (first in 4.5 alpha.3) serves every inner instruction with compiled program/account indexes and instruction bytes, where the default form drops accounts and data for the programs the node parses. Evaluated against `4.5.0-rc.1` and deliberately not sent (owner decision, 2026-12-05): no consumer reads those members from a simulation, resolving the indexes needs the simulated transaction and, for v0, the addresses the reply says it loaded, and the request of a published method would change. Revisit when a caller needs the accounts or data of a node-parsed inner instruction from a simulation. Support is a property of the RPC endpoint, not a consensus feature activation; 4.4 ignores the unknown option and replies in its default form. |
+| `TxSimulation.loadedAddresses` | Deliberately not modelled: the member is skipped. v1 has no lookup tables. |
 | Nullable numeric fields | Several existing models collapse absent/null to zero, including epoch transaction count, non-vote performance count, incremental snapshot slot and some node/version metadata. Retain their existing contracts; presence-preserving APIs would be additive work. |
 | Numeric ranges | Existing signed `readLong()` readers do not cover all wire `u64` values, and some epoch/count fields use `int`. Current public-cluster values fit; custom-cluster/extreme-value support needs a deliberate compatibility review. The new reward member does not inherit that limitation. |
 | `AccountInfo.amount()` | Corrected with owner approval (2026-11-11): removed the signed override so the inherited unsigned conversion matches `Lamports.amount()`. `AccountInfoAmountTests` covers amount/decimal conversion across both halves of `u64`; raw lamport bits and existing JSON numeric parsing are unchanged. |
@@ -255,6 +253,25 @@ omitted in favor of `err`. Transaction/instruction error variants are unchanged 
 4.1.0/3.1.0 crate bumps. `getRankMap` is now named `getVatActiveSetRankMap` in 4.5 beta.0;
 the policy to omit this endpoint until a consumer needs it still applies. The older dated
 observations below retain the method name they actually checked.
+
+### Agave 4.5.0-rc.1 sync pass (2026-12-04)
+
+Read at `a114a93bab` (`v4.5.0-rc.1`), with the crates outside agave at the versions that tag pins;
+the sync-point rows carry the scope. Testnet and devnet RPC served that tag, mainnet RPC 4.4.2.
+No layout, id, variant set, error code or method name that sava mirrors differs. What differs is
+what a 4.5 node does behind an unchanged API:
+
+| Surface | On 4.5 | Source |
+|---|---|---|
+| `sendTransaction`, `simulateTransaction`, `getFeeForMessage` input | Parsed by `agave-sdk:transaction-view/` instead of deserialized into SDK types; a parse or sanitize failure is `-32602`, with the texts the 4.5.0 changelog lists. Transactions from Sava's builders simulated without error: legacy, v0 with and without a lookup table, v1 and a 1,885-byte v1 on testnet; the legacy and v1 ones on devnet and on mainnet's 4.4.2. | `9a6cab4e10`, first in v4.5.0-beta.0 |
+| Bytes after the transaction | Refused: `-32602 failed to deserialize transaction`. 4.4.2 ignores them (same bytes probed on all three clusters). | `transaction-view/src/transaction_frame.rs` (`agave-transaction-view@v10.1.0`) |
+| Duplicate account keys, legacy and v0 | Refused while the transaction is built, as `-32602`, where 4.4 reported `AccountLoadedTwice` from the simulation or preflight. | `runtime-transaction/src/transaction_limits.rs` (`validate_unique_account_keys`) |
+| `getFeeForMessage` | Prices the message alone: a fee, not `null`, for an expired blockhash (probed: `null` from mainnet, 5000 from testnet and devnet). `FeeForMessage` is `null` only for a `null` value. It also refuses a legacy or v0 message whose signed transaction would exceed the packet size, where 4.4 bounded the bare message. A v1 message gets no signed-size check: only its own bytes are bounded, at the v1 transaction size. | 4.5.0 changelog; `sanitize_message` and `sanitize_message_size` in `transaction-view/src/sanitize.rs`; `decode_wire` in `rpc/src/rpc.rs` |
+| Transaction history at `finalized` | Gated on the highest root whose transaction history is complete. | `a76d2b7c32`; `highest_complete_transaction_history_root` in `rpc/src/rpc.rs` |
+| `getBlocksWithLimit` | At `finalized`, checks `minContextSlot` before falling back to BigTable (`-32016`); at `confirmed` the fallback still comes first. | `get_blocks_with_limit` in `rpc/src/rpc.rs` |
+| `getProgramAccounts`, `getLargestAccounts`, `getSupply`, `getTokenLargestAccounts`, `getTokenAccountsByOwner`, `getTokenAccountsByDelegate` | Deprecated upstream, still served. | `812a6f7221`, first in v4.5.0-rc.0; `rpc_accounts_scan` in `rpc/src/rpc.rs` |
+| `getAccountInfo`, `getMultipleAccounts` | Served without `--full-rpc-api`. | 4.5.0 changelog |
+| `getClusterNodes` | No `tpuVote` member (devnet sent none; every mainnet entry still had one). | `1513b7a5bb`; see Alpenglow |
 
 ### Request options closed on 2026-11-01
 
@@ -303,7 +320,7 @@ range got HTTP 403 `Your IP or provider is blocked from this endpoint` in place 
 transaction literals that `RoundTripRpcRequestTests` and `SendTransactionRpcRequestTests` had
 reused as opaque strings were not valid serialized transactions: on 2026-11-01 devnet, mainnet and
 testnet answered two of them with `-32602 failed to deserialize ... VersionedTransaction`, the one
-the three simulate tests shared carried trailing bytes that agave 4.x ignores and simulated to
+the three simulate tests shared carried trailing bytes that agave 4.3 and 4.4 ignore (4.5 refuses them) and simulated to
 `AccountLoadedTwice`, and one was not base64. Those tests now build a signed system transfer from
 a fixed seed (`RoundTripRpcRequestTests.signedTransfer`) and keep their recorded responses, and the
 new submission fixtures use a hand-built legacy transfer with an all-zero signature and a
@@ -403,7 +420,7 @@ serves `slotsUpdatesSubscribe` and `blockSubscribe`, which have no typed Java wr
 (reachable via the generic passthrough), and still registers `voteSubscribe`: every agave
 release through v4.5.0-alpha.2 (so the 4.3.x/4.4.x servers on the public clusters) refuses it
 with `-32601 Method not found` unless started with `--rpc-pubsub-enable-vote-subscription`, and
-master `1513b7a5bb` (unreleased) drops that gate; wherever it is accepted under Alpenglow it
+`1513b7a5bb` (first in v4.5.0-alpha.3) drops that gate; wherever it is accepted under Alpenglow it
 never notifies (see Alpenglow and Known gaps).
 
 Logs filters: `logsSubscribe(PublicKey…)` sends `{"mentions":["<key>"]}`, and agave accepts
@@ -411,7 +428,7 @@ exactly one address (`-32602 Invalid Request: Only 1 address supported`); `logsS
 sends the bare string `"all"` (`agave:rpc-client-types/src/config.rs` `RpcTransactionLogsFilter`,
 camelCase) and registers under the key `all` beside the mentions keys. Agave's `All` kind drops
 vote transactions (`agave:rpc/src/rpc_subscriptions.rs` `get_transaction_logs`). `allWithVotes` is
-not exposed: master `1513b7a5bb` (#16260, 2026-10-22) deprecates it since 4.5.0 as an alias of
+not exposed: `1513b7a5bb` (#16260, first in v4.5.0-alpha.3) deprecates it since 4.5.0 as an alias of
 `all` ("Alpenglow has no vote transactions"); servers before that commit keep vote transactions
 under it, which exist only on a TowerBFT cluster. Observed on public devnet 2026-11-01
 (solana-core 4.4.0-beta.1, feature set 3993424257): `["all",{"commitment":"confirmed"}]` was
@@ -594,7 +611,7 @@ captured once by hand; the local test-validator activates every gate at genesis.
    empirical basis for the `TxBuilder` defaults row in "Deliberate divergences: v1 compute budget
    values" below.
 4. **kit parity.** `@solana/kit`'s recommended v1 flow
-   (`transaction-v1-examples:ts/kit/src/estimate.ts`: `fillTransactionMessageProvisoryResourceLimits`,
+   (`transaction-v1-examples:transaction-v1/ts/kit/src/estimate.ts`: `fillTransactionMessageProvisoryResourceLimits`,
    then `estimateAndSetResourceLimits`) also fills both limits with provisory maxima before
    simulating, so that the message simulates at its final size and cannot fail for want of the
    resources being measured. `TxBuilder`'s default-to-max shape is therefore kit-conformant, not a
@@ -690,7 +707,7 @@ transaction among 181 — so a capture is worth keeping rather than re-derived o
 | `tx/V1Transaction.java`, `tx/V1TransactionSkeleton.java`, `tx/TxBuilder*.java` | SIMD-0385 v1 message wire format: `129` version byte, `TransactionConfigMask` + `ConfigValues`, fixed-width instruction headers, trailing signatures, no address-table lookups | `solana-improvement-documents:proposals/0385-transaction-v1.md`; `agave:runtime-transaction/src/runtime_transaction/transaction_view.rs` (`TransactionVersion::V1`) and `agave-sdk:transaction-view/`. Oracles: `sava-core/src/test/solana/v1-message-vectors/` (Rust `solana-message` `v1`, consumed by `V1MessageConformanceTests`), frozen `sava-core/src/test/resources/tx/kit-v1-message-vectors.tsv` (`@solana/kit` 8 differential, consumed by `KitV1VectorTests`; fixture notes in `kit-v1-message-vectors.md`), and committed RPC captures: a local Agave 4.2.1 validator block and a public-devnet block carrying a third party's v1 transaction (`sava-rpc/src/test/resources/rpc_response_data/`). Original live checks ran against local 4.2.1/4.2.2/4.3.0-beta.3 validators and public devnet — see "Observed on Agave 4.2.1" and "Observed on public devnet" above. `LiveV1ValidatorCheck` now retains one optional local smoke check |
 | `encoding/CompactU16Encoding.java` | short_vec / ShortU16 encoding | `solana-sdk:short-vec/` |
 | `rpc/Filter.java`, `MemCmpFilter.java`, `DataSizeFilter.java` | `getProgramAccounts` filters; 128-byte memcmp cap | `agave:rpc-client-types/src/filter.rs` (`MAX_DATA_SIZE = 128`, checked in `RpcFilterType::verify`; `rpc-client-api` only re-exports it) + server enforcement in `agave:rpc/src/filter.rs` (`filter_allows`) |
-| `zk/ElGamal.java` | ElGamal/Pedersen/AE byte-length constants used by confidential extensions | `solana-zk-sdk` `encryption::*` — crates.io only, version pinned in `agave:Cargo.toml` (`solana-zk-sdk = "8.0.0"`); agave's `zk-sdk/` was deleted in `a2ce908cfa` |
+| `zk/ElGamal.java` | ElGamal/Pedersen/AE byte-length constants used by confidential extensions | `solana-zk-sdk` `encryption::*` — crates.io only, pinned in `agave:Cargo.toml` (`solana-zk-sdk = "8.1.0"` at v4.5.0-rc.1), which takes these lengths from `solana-zk-sdk-pod` (`0.1.2`); agave's `zk-sdk/` was deleted in `a2ce908cfa` |
 | `accounts/PublicKey.java`, `accounts/PublicKeyBytes.java`, `accounts/AccountWithSeed.java`, `accounts/lookup/AccountIndexLookupTableEntry.java`, `accounts/lookup/AccountIndexLookupTableView.java` | PDA derivation (32-byte seeds; 16 total seeds including the bump, so canonical find accepts 15 caller seeds; bump search 255..1; `"ProgramDerivedAddress"` marker; off-curve check); system create-with-seed UTF-8 bytes, rejection of unpaired Java UTF-16 surrogates to preserve Rust `&str` semantics, and illegal-owner marker guard; the ASCII off-curve helper reserves one of the 32 seed bytes for its nonce and applies the same owner guard; natural order (`compareTo` of every `PublicKey` implementation, the lookup-table entry and view included): lexicographic over the 32 bytes as unsigned values | `solana-sdk:address/src/lib.rs` (`create_with_seed`, the `Ord` derived on `Address`); `address/src/syscalls.rs` (`create_program_address`) |
 | `crypto/ed25519/Ed25519Util.java` | ed25519 decompression verdict backing the PDA off-curve check, plus public-key derivation for `Signer` | TweetNaCl/curve25519-dalek `decompress` semantics per `solana-sdk:pubkey/` `is_on_curve` — see Ed25519 hardening below |
 | `borsh/Borsh.java`, `borsh/RustEnum.java` | borsh spec: u32-prefixed strings/vecs, 1-byte Option tags, enum discriminants — see Borsh hardening below | `borsh` crate spec as used by agave/SPL |
@@ -782,7 +799,7 @@ tie-break changed.
 ### Deliberate divergences: v1 compute budget values
 
 SIMD-0385 makes every unset `TransactionConfigMask` bit mean the minimum value, and agave reads
-them that way (`runtime-transaction/src/runtime_transaction/transaction_view.rs`: `unwrap_or(0)` for
+them that way (`runtime-transaction/src/transaction_meta.rs`: `unwrap_or(0)` for
 the priority fee, compute-unit limit and accounts-data-size limit; `unwrap_or(HEAP_LENGTH)` for the
 heap). A 0 compute-unit limit is valid at every validation layer but fatal at the first metered
 instruction — `program-runtime/src/invoke_context.rs` seeds the compute meter with the limit itself,
@@ -821,6 +838,15 @@ conversion, not the rule, decides `InvalidValue` vs `IndexOutOfBounds`. Constant
 `v1/mod.rs` (`MAX_SIGNATURES = 12`, `MAX_ADDRESSES = 64`, `MAX_INSTRUCTIONS = 64`,
 `MIN_HEAP_SIZE = 32KiB`, `MAX_HEAP_SIZE = 256KiB`). This mapping is more useful parity evidence
 than any byte vector, because it is the one part of v1 that a wire fixture cannot express.
+
+The table reads `solana-message` 4.5.0, the pin of `sava-core/src/test/solana/v1-message-vectors/`.
+`solana-message` 6.0.0, which agave 4.5 pins, no longer does what rows 1 to 3 and 6 to 8 say: it
+deletes `MAX_SIGNATURES`, `MAX_ADDRESSES` and `MAX_INSTRUCTIONS`, drops the signature cap, the
+duplicate-address rule and both heap-size rules from `validate`, and caps addresses and
+instructions at 255 (`git diff message@v5.0.0 message@v6.0.0 -- message/src/versions/v1/`). That
+generator imports the three constants, so it does not compile against 6.0.0. From 4.5 the
+network's limits are in `agave:runtime-transaction/src/transaction_limits.rs`; the table has not
+been re-derived from there.
 
 Note the layering before reading the table: upstream `deserialize` enforces **only** the two config-mask
 rules; every population and index rule below lives in the separate `sanitize`/`validate` pass, which
@@ -1111,7 +1137,8 @@ Foundation's consumer guide is `solana-com:apps/media/content/upgrades/alpenglow
 **Policy (owner, 2026-09-24): sava carries whatever activation breaks for an existing
 caller — the vote-credit parsing below — and leaves Alpenglow-only surfaces
 (`getAgGenesisCert`) unimplemented until a consumer needs one.** `getRankMap` (agave
-`0cc6cf3acc`, 2026-10-06) falls under the same rule.
+`0cc6cf3acc`, 2026-10-06; `getVatActiveSetRankMap` since `7c517a4b5f`, v4.5.0-beta.0) falls under the same
+rule.
 
 What activation changed for this library, on every public cluster:
 - **Vote-credit history carries a marker no signed reader can hold.** At the migration
@@ -1174,8 +1201,8 @@ What activation changed for this library, on every public cluster:
   sets `highest_confirmed_slot`, `root` and `highest_super_majority_root` to the same slot) and
   `confirmed` from the optimistically-confirmed bank, which `agave:votor/src/root_utils.rs`
   advances by sending `BankNotification::OptimisticallyConfirmed(new_root_slot)` "to keep
-  compatibility with the RPC API", with a note that OC may be deprecated in future. Released
-  tags send `Rooted` before the OC notification; master `fa399f89f9` (in no tag) publishes
+  compatibility with the RPC API", with a note that OC may be deprecated in future. Tags through
+  v4.5.0-alpha.2 send `Rooted` before the OC notification; `fa399f89f9` (first in v4.5.0-alpha.3) publishes
   `Rooted` only after replay applies the root, so either level may briefly lead the other, and
   no 32-slot gap stands between them. `processed` is the slot of the node's own notarize vote
   (`CommitmentType::Notarize` → `set_slot`; a non-voting RPC node makes the same decision
@@ -1200,12 +1227,12 @@ What activation changed for this library, on every public cluster:
   `Commitment.FINALIZED`. For a TowerBFT test validator the array was `[u64; 32]`, index `n − 1`
   the stake with confirmation count `n` and index 31 the rooted stake
   (`agave:runtime/src/commitment.rs`).
-- **TowerBFT RPC cleanup upstream.** agave master commit `1513b7a5bb` (after the v4.5.0-alpha.2
-  tag, in no release and absent from the 4.5.0 changelog as of 2026-10-24) removes `tpu_vote`
+- **TowerBFT RPC cleanup upstream.** agave commit `1513b7a5bb` (first in v4.5.0-alpha.3, so in
+  every 4.5 tag since) removes `tpu_vote`
   from `RpcContactInfo`, deprecates `RpcTransactionLogsFilter::AllWithVotes` ("Alpenglow has no
   vote transactions; use `All`"), documents `RpcVote` as a legacy payload kept until the next
   major release, keeps `voteSubscribe` registered with an empty `notify_vote` and turns
-  `--rpc-pubsub-enable-vote-subscription` into a no-op (so master accepts the subscription by
+  `--rpc-pubsub-enable-vote-subscription` into a no-op (so 4.5 accepts the subscription by
   default and never notifies it, where every release through v4.5.0-alpha.2 refuses it with
   `-32601` unless started with that flag), and makes `getHealth` compare only against Votor's
   highest finalized slot; `ca21544655` stops binding and advertising the UDP TPU vote socket. 4.3.x and 4.4.x RPC
@@ -1264,12 +1291,22 @@ SIMD files in the solana-improvement-documents repo.
 
 ## Known gaps / candidate work
 
-- HTTP RPC: `getAgGenesisCert` and `getRankMap` not implemented (deliberate — see Alpenglow
-  above); `getBlockCommitment` removed in 25.13.0 because Alpenglow nodes answer it with no data.
+- v1 account limit: SIMD-0596 raises the v1 lock limit from 64 to 96 accounts behind
+  `increase_tx_v1_account_lock_limit` (`8ZVMrzG6pPBREHMbHNyrErKJsXA7b1vg9e1iycSooCeY`, read in
+  `agave:runtime/src/bank.rs`; no feature account on mainnet, testnet or devnet on 2026-12-04), and
+  4.5 already admits 96 when it builds the transaction (`MAX_V1_ACCOUNTS` in
+  `agave:runtime-transaction/src/transaction_limits.rs`). `TxBuilder`'s strict mode and
+  `Transaction.exceedsAccountLimit()` apply 64 to v1.
+- Trailing bytes: 4.5 refuses a transaction followed by extra bytes (see the 4.5.0-rc.1 sync pass).
+  The builders emit none. A legacy or v0 `TransactionSkeleton` turned back into a `Transaction`
+  keeps whatever followed the message in the bytes it parsed, and the `createTx` overloads that
+  take `serializedInstructionLength` size the buffer from the caller's number.
+- HTTP RPC: `getAgGenesisCert` and `getVatActiveSetRankMap` (`getRankMap` in the 4.5 alphas) not
+  implemented (deliberate — see Alpenglow above); `getBlockCommitment` removed in 25.13.0 because Alpenglow nodes answer it with no data.
 - WebSocket: typed wrappers for `slotsUpdatesSubscribe`, `blockSubscribe`, and
   `voteSubscribe` are deliberately omitted — public RPC infrastructure does not support
-  those subscriptions, and `voteSubscribe` is dead under Alpenglow (refused by default on
-  released servers, never notified wherever accepted). The generic
+  those subscriptions, and `voteSubscribe` is dead under Alpenglow (refused by default through
+  4.4, accepted by 4.5, never notified wherever accepted). The generic
   `SolanaRpcWebsocket.subscribe(...)` passthrough is the intended mechanism for
   provider-specific or unsupported methods; see the sava-software/helius-sdk repo
   (`software.sava.helius.ws.HeliusRpcWebsocket` wrapping Helius' `transactionSubscribe`)
@@ -1350,14 +1387,18 @@ completes.**
 | agave, represented RPC response schemas | `ef54b258ef` (`v4.5.0-beta.0`) | 2026-11-11 | `rpc-client-types/src/response.rs`, `account-decoder-client-types/src/{lib,token}.rs`, `transaction-status-client-types/src/lib.rs`, relevant producers in `rpc/src/{rpc,rpc_subscriptions}.rs` and `account-decoder/src/parse_token.rs`, plus SDK epoch/error/reward types at Agave's pins. Reward fields/kinds implemented; remaining candidates and deliberate omissions are recorded in the 4.5 model-review section above. This is not a runtime/account-layout or whole-method parity claim. |
 | agave, request options only | `2e935dae83` | 2026-11-01 | `rpc-client-types/src/{config,filter,request}.rs` (every `min_context_slot`, `sort_results`, `RpcBlockProductionConfigRange`, `RpcFilterType::TokenAccountState`, `RpcTransactionLogsFilter`), `rpc/src/{rpc,rpc_pubsub,filter}.rs` (the checks named under "Request options closed on 2026-11-01"), `transaction-status/src/{lib,parse_accounts}.rs` and `transaction-status-client-types/src/lib.rs` (`TransactionDetails::Accounts`, `UiAccountsList`, `ParsedAccount`). Other surfaces keep their rows. |
 | agave, pubsub message cap only | `b488d5d709` | 2026-11-06 | `rpc/src/rpc_pubsub_service.rs` (`handle_connection`): every pubsub connection's `soketto` builder gets `set_max_message_size(4_096)` and `set_max_frame_size(4_096)`, hard-coded, the bound behind `SolanaRpcWebsocketBuilder.MAX_SUBSCRIBE_BATCH_BYTES` and the batch paragraph under WebSocket API; its loop reads one message to completion and sends that message's answer before reading the next, and ends the connection on a message that is not UTF-8. The root `Cargo.toml` pins `soketto = "0.8"`, whose enforcement of those limits was not read: the bound being inclusive, and the reset above it, are that paragraph's measurements against solana-cli 3.1.10. Other surfaces keep their rows. |
+| agave, 4.5.0-rc.1 pass | `a114a93bab` (`v4.5.0-rc.1`) | 2026-12-04 | From each agave row above to this tag: `reserved-account-keys/src/lib.rs`, `account-decoder/src/{parse_sysvar,parse_address_lookup_table,parse_token,parse_token_extension}.rs`, `account-decoder-client-types/src/token.rs`, `rpc-client-types/src/{config,filter,request,response}.rs`, `rpc/src/{rpc,rpc_pubsub,filter}.rs` (method registrations against the client's literals; `simulate_transaction` and its `inner_instructions_encoding`; the send, simulate and fee decode paths), `rpc-client-api/src/custom_error.rs`, `runtime-transaction/src/{transaction_limits,transaction_meta}.rs`, the paths of the Alpenglow row, and `CHANGELOG.md`'s 4.5.0 RPC entries. Findings under "Agave 4.5.0-rc.1 sync pass". Not read: the TPU ingest path, `bank.load_addresses_for_view`, and `feature-set/src/lib.rs` beyond the gates this file names. |
 | solana-sdk | `4fb3a9a3` | 2026-07-14 | `transaction-error/`, `instruction-error/` (all variants), `sdk-ids/` (address constants) |
 | solana-sdk, error enums only | `983858e1` | 2026-09-20 | `transaction-error/` and `instruction-error/` variant sets, via the committed error-variants fixture (crates 4.0.0 and 3.0.0, published from `9d02e6dc` and `5bcc7778`, source unchanged since). `sdk-ids/` and every other solana-sdk surface were not rechecked and keep the row above. |
 | solana-sdk, address ordering only | `3da2b8b9` | 2026-10-06 | `address/src/lib.rs`: `Address` (re-exported as `Pubkey`) derives `Ord`/`PartialOrd` over `[u8; 32]`, with no manual impl in `address/` or `pubkey/`; `PublicKey.compareTo` mirrors that order. Nothing else in solana-sdk was checked in this pass, PDA derivation in the same crate included. |
+| solana-sdk, crates at agave 4.5.0-rc.1's pins | tags | 2026-12-04 | `sdk-ids@v3.1.0`, `clock@v4.0.0`, `epoch-schedule@v3.4.0`, `epoch-rewards@v3.2.0`, `rent@v4.5.0`, `slot-hashes@v4.0.0`, `stake-history@v2.1.0`, `last-restart-slot@v3.2.0`, `address-lookup-table-interface@v4.0.0`, `transaction-error@v4.1.0`, `instruction-error@v3.1.0`, `reward-info@v9.0.0`: the ids, layouts and variant sets sava mirrors are unchanged from the rows above. `message@v6.0.0`: wire layout unchanged, v1 limits moved out (see "v1 sanitization"). The committed generators still pin `solana-message` 4.5.0, `solana-transaction-error` 4.0.0 and `solana-instruction-error` 3.0.0. |
+| token-2022, token | `interface@v4.0.0` (`42022bea7a`), `interface@v3.0.0` (`46eaacd2c1`) | 2026-12-04 | The interface crates agave 4.5.0-rc.1 resolves: every `ExtensionType` id and struct size against `accounts/token/extensions/`, `Mint` and `Account` layouts. The committed generator pins `spl-token-2022-interface` 3.1.1. |
 | solana-com | `ccf32de8e` | 2026-10-24 | Documented HTTP/WebSocket method lists (`apps/docs/content/docs/en/rpc/`) re-compared to the client surface: the only documented, unimplemented HTTP method is `getAgGenesisCert` (deliberate), `getRankMap` is not yet documented, and the WebSocket gaps are the ones listed under Known gaps; `apps/media/content/upgrades/alpenglow.mdx` and `reduced-slot-times.mdx` read for the Alpenglow section |
 | solana-improvement-documents | `a084840` | 2026-10-24 | Alpenglow SIMDs 0326/0357/0384/0387/0388 unchanged since `05f2ae9` and still `status: Review`; 0185 (`Accepted`) and 0525 (`Draft`, live on mainnet) read for the Alpenglow section |
+| solana-improvement-documents | `1974773` | 2026-12-04 | Since `a084840` only the status line changed in each proposal read: 0185, 0232, 0291, 0357, 0385, 0387, 0388 and 0525 are `Activated`; 0123, 0326 and 0384 `Review`. 0596 (`Draft`) read for Known gaps. |
 | agave, Alpenglow only | `bceaf2eed1` | 2026-10-24 | `votor-messages/src/migration.rs` (marker, `MIGRATION_SLOT_OFFSET`), `runtime/src/block_component_processor/vote_reward.rs` (marker insertion, lamport credits, `maybe_update_votes`/`maybe_update_root`), `rpc/src/rpc.rs` (`getVoteAccounts` window, `getAgGenesisCert`, `getRankMap`, `fn bank`, `getSignatureStatuses` confirmations, `get_block_commitment`, `getClusterNodes`), `rpc-client-types/src/{request,response,config}.rs` (`MAX_RPC_VOTE_ACCOUNT_INFO_EPOCH_CREDITS_HISTORY`, `RpcContactInfo`, `RpcRankMap`, `AllWithVotes`), `core/src/commitment_service.rs`, `votor/src/{root_utils,commitment}.rs`, `runtime/src/commitment.rs`, `runtime/src/bank.rs` (`update_clock_from_footer`), `runtime/src/block_component_processor.rs` (`enforce_nanosecond_clock_bounds`, `nanosecond_time_bounds`), `core/src/replay_stage.rs` (Rooted publish, `fa399f89f9`), `runtime/src/slot_params.rs`, `runtime/src/inflation_rewards/points.rs`, `programs/vote/src/vote_processor.rs`, `rpc/src/{rpc_pubsub,rpc_subscriptions,rpc_health}.rs` (`voteSubscribe` gate and stub, `getHealth`), `gossip/src/node.rs` (UDP `tpu_vote`, `ca21544655`), `cli-output/src/cli_output.rs` (`lamports earned`, `get_epoch_history`), `feature-set/src/lib.rs`, `account-decoder/src/parse_vote.rs`, `votor-messages/src/wire.rs`, `CHANGELOG.md`; the same paths compared at tag `v4.3.2` where the section cites the mainnet release; feature status probed on mainnet-beta, devnet and testnet |
-| agave-sdk | — | — | **Never verified.** Declared as a reference repo and cited for `transaction-view/` (the zero-copy v1 parser and its `sanitize`), but no sync pass has ever recorded a hash here, so there is no diff base. |
-| transaction-v1-examples | — | — | **Never verified.** Cited for `ts/kit/src/estimate.ts` (kit's v1 resource-limit flow); no sync pass has ever recorded a hash, so there is no diff base. |
+| agave-sdk | `40c3c05` (`agave-transaction-view@v10.1.0`) | 2026-12-04 | `transaction-view/`: its parse and sanitize rules for legacy, v0 and v1 against what `tx/` serializes, and against agave 4.4.2's decode path. The rules 4.4.2 lacked that a caller of sava can reach: trailing bytes and, for `getFeeForMessage`, the bound on a legacy or v0 message's signed size. |
+| transaction-v1-examples | `d6f0fa4` | 2026-12-04 | `transaction-v1/ts/kit/src/estimate.ts` only: the file moved there unchanged and still does what this guide cites it for. |
 
 Example diff commands, scoped to the watched paths:
 

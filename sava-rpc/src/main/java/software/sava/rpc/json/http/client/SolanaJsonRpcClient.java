@@ -7,11 +7,7 @@ import software.sava.core.rpc.DataSlice;
 import software.sava.core.rpc.Filter;
 import software.sava.core.tx.Transaction;
 import software.sava.rpc.json.PublicKeyEncoding;
-import software.sava.rpc.json.http.request.BlockTxDetails;
-import software.sava.rpc.json.http.request.Commitment;
-import software.sava.rpc.json.http.request.ContextBoolVal;
-import software.sava.rpc.json.http.request.LargestAccountsFilter;
-import software.sava.rpc.json.http.request.RpcEncoding;
+import software.sava.rpc.json.http.request.*;
 import software.sava.rpc.json.http.response.*;
 import systems.comodal.jsoniter.JsonIterator;
 import systems.comodal.jsoniter.ValueType;
@@ -26,7 +22,10 @@ import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.function.*;
+import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import static java.util.Objects.requireNonNullElse;
@@ -259,7 +258,8 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
     final var builder = new StringBuilder(160);
     builder.append(format("""
             {"jsonrpc":"2.0","id":%d,"method":"getBalance","params":["%s",{"commitment":"%s\"""",
-        id.incrementAndGet(), account, commitment.getValue()));
+        id.incrementAndGet(), account, commitment.getValue()
+    ));
     appendMinContextSlot(builder, minContextSlot);
     return sendPostRequest(CONTEXT_LONG_VAL, builder.append("}]}").toString());
   }
@@ -270,7 +270,8 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
     final var builder = new StringBuilder(128);
     builder.append(format("""
             {"jsonrpc":"2.0","id":%d,"method":"%s","params":[{"commitment":"%s\"""",
-        id.incrementAndGet(), method, commitment.getValue()));
+        id.incrementAndGet(), method, commitment.getValue()
+    ));
     appendMinContextSlot(builder, minContextSlot);
     return builder.append("}]}").toString();
   }
@@ -389,7 +390,8 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
     final var builder = new StringBuilder(192);
     builder.append(format("""
             {"jsonrpc":"2.0","id":%d,"method":"getBlockProduction","params":[{"commitment":"%s\"""",
-        id.incrementAndGet(), commitment.getValue()));
+        id.incrementAndGet(), commitment.getValue()
+    ));
     if (identity != null) {
       builder.append("""
           ,"identity":\"""");
@@ -423,7 +425,8 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
     final var builder = new StringBuilder(128);
     builder.append(format("""
             {"jsonrpc":"2.0","id":%d,"method":"getBlocks","params":[%d,{"commitment":"%s\"""",
-        id.incrementAndGet(), startSlot, commitment.getValue()));
+        id.incrementAndGet(), startSlot, commitment.getValue()
+    ));
     appendMinContextSlot(builder, minContextSlot);
     return sendPostRequest(LONG_ARRAY, builder.append("}]}").toString());
   }
@@ -446,7 +449,8 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
     final var builder = new StringBuilder(128);
     builder.append(format("""
             {"jsonrpc":"2.0","id":%d,"method":"getBlocks","params":[%d,%d,{"commitment":"%s\"""",
-        id.incrementAndGet(), startSlot, Math.min(endSlot, startSlot + 500_000), commitment.getValue()));
+        id.incrementAndGet(), startSlot, Math.min(endSlot, startSlot + 500_000), commitment.getValue()
+    ));
     appendMinContextSlot(builder, minContextSlot);
     return sendPostRequest(LONG_ARRAY, builder.append("}]}").toString());
   }
@@ -471,7 +475,8 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
     final var builder = new StringBuilder(128);
     builder.append(format("""
             {"jsonrpc":"2.0","id":%d,"method":"getBlocksWithLimit","params":[%d,%d,{"commitment":"%s\"""",
-        id.incrementAndGet(), startSlot, Math.min(limit, 500_000), commitment.getValue()));
+        id.incrementAndGet(), startSlot, Math.min(limit, 500_000), commitment.getValue()
+    ));
     appendMinContextSlot(builder, minContextSlot);
     return sendPostRequest(LONG_ARRAY, builder.append("}]}").toString());
   }
@@ -532,7 +537,8 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
     final var builder = new StringBuilder(base64Msg.length() + 128);
     builder.append(format("""
             {"jsonrpc":"2.0","id":%d,"method":"getFeeForMessage","params":["%s",{"commitment":"%s\"""",
-        id.incrementAndGet(), base64Msg, commitment.getValue()));
+        id.incrementAndGet(), base64Msg, commitment.getValue()
+    ));
     appendMinContextSlot(builder, minContextSlot);
     return sendPostRequest(FEE_FOR_MESSAGE, builder.append("}]}").toString());
   }
@@ -760,8 +766,9 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
                                                                      final boolean keyByVoteAccount) {
     final var builder = new StringBuilder(192);
     builder.append(format("""
-        {"jsonrpc":"2.0","id":%d,"method":"getLeaderSchedule","params":[%s,{"commitment":"%s\"""",
-        id.incrementAndGet(), slot == null ? "null" : Long.toUnsignedString(slot), commitment.getValue()));
+            {"jsonrpc":"2.0","id":%d,"method":"getLeaderSchedule","params":[%s,{"commitment":"%s\"""",
+        id.incrementAndGet(), slot == null ? "null" : Long.toUnsignedString(slot), commitment.getValue()
+    ));
     if (identity != null) {
       builder.append(",\"identity\":\"").append(identity.toBase58()).append('"');
     }
@@ -1288,14 +1295,15 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
   }
 
   private String sigStatusBody(final Commitment commitment,
-                              final SequencedCollection<String> signatures,
-                              final boolean searchTransactionHistory,
-                              final BigInteger minContextSlot) {
+                               final SequencedCollection<String> signatures,
+                               final boolean searchTransactionHistory,
+                               final BigInteger minContextSlot) {
     final var joined = String.join("\",\"", signatures);
     final var builder = new StringBuilder(joined.length() + 192);
     builder.append(format("""
-        {"jsonrpc":"2.0","id":%d,"method":"getSignatureStatuses","params":[["%s"],{"searchTransactionHistory":%b""",
-        id.incrementAndGet(), joined, searchTransactionHistory));
+            {"jsonrpc":"2.0","id":%d,"method":"getSignatureStatuses","params":[["%s"],{"searchTransactionHistory":%b""",
+        id.incrementAndGet(), joined, searchTransactionHistory
+    ));
     if (commitment != null) {
       builder.append(",\"commitment\":\"").append(commitment.getValue()).append('"');
     }
@@ -1331,9 +1339,9 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
 
   @Override
   public CompletableFuture<List<TxStatus>> getSigStatusList(final Commitment commitment,
-                                                           final SequencedCollection<String> signatures,
-                                                           final boolean searchTransactionHistory,
-                                                           final BigInteger minContextSlot) {
+                                                            final SequencedCollection<String> signatures,
+                                                            final boolean searchTransactionHistory,
+                                                            final BigInteger minContextSlot) {
     return sendPostRequest(SIG_STATUS_LIST, sigStatusBody(commitment, signatures, searchTransactionHistory, minContextSlot));
   }
 
@@ -1437,10 +1445,10 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
 
   @Override
   public CompletableFuture<List<AccountInfo<byte[]>>> getTokenAccountsForTokenMintByDelegate(final Commitment commitment,
-                                                                                            final BigInteger minContextSlot,
-                                                                                            final DataSlice dataSlice,
-                                                                                            final PublicKey delegate,
-                                                                                            final PublicKey tokenMint) {
+                                                                                             final BigInteger minContextSlot,
+                                                                                             final DataSlice dataSlice,
+                                                                                             final PublicKey delegate,
+                                                                                             final PublicKey tokenMint) {
     return tokenAccounts("getTokenAccountsByDelegate", delegate, "mint", tokenMint, commitment, minContextSlot, dataSlice, BYTES_IDENTITY);
   }
 
@@ -1460,7 +1468,8 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
     final var builder = new StringBuilder(256);
     builder.append(format("""
             {"jsonrpc":"2.0","id":%d,"method":"%s","params":["%s",{"%s":"%s"},{"commitment":"%s","encoding":"base64\"""",
-        id.incrementAndGet(), method, key.toBase58(), filterName, filterKey.toBase58(), commitment.getValue()));
+        id.incrementAndGet(), method, key.toBase58(), filterName, filterKey.toBase58(), commitment.getValue()
+    ));
     appendMinContextSlot(builder, minContextSlot);
     appendDataSlice(builder, dataSlice);
     return sendPostRequest(
@@ -1484,10 +1493,10 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
 
   @Override
   public CompletableFuture<List<AccountInfo<byte[]>>> getTokenAccountsForProgramByDelegate(final Commitment commitment,
-                                                                                          final BigInteger minContextSlot,
-                                                                                          final DataSlice dataSlice,
-                                                                                          final PublicKey delegate,
-                                                                                          final PublicKey programId) {
+                                                                                           final BigInteger minContextSlot,
+                                                                                           final DataSlice dataSlice,
+                                                                                           final PublicKey delegate,
+                                                                                           final PublicKey programId) {
     return tokenAccounts("getTokenAccountsByDelegate", delegate, "programId", programId, commitment, minContextSlot, dataSlice, BYTES_IDENTITY);
   }
 
@@ -1506,10 +1515,10 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
 
   @Override
   public CompletableFuture<List<AccountInfo<byte[]>>> getTokenAccountsForTokenMintByOwner(final Commitment commitment,
-                                                                                         final BigInteger minContextSlot,
-                                                                                         final DataSlice dataSlice,
-                                                                                         final PublicKey owner,
-                                                                                         final PublicKey tokenMint) {
+                                                                                          final BigInteger minContextSlot,
+                                                                                          final DataSlice dataSlice,
+                                                                                          final PublicKey owner,
+                                                                                          final PublicKey tokenMint) {
     return tokenAccounts("getTokenAccountsByOwner", owner, "mint", tokenMint, commitment, minContextSlot, dataSlice, BYTES_IDENTITY);
   }
 
@@ -1528,10 +1537,10 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
 
   @Override
   public CompletableFuture<List<AccountInfo<byte[]>>> getTokenAccountsForProgramByOwner(final Commitment commitment,
-                                                                                       final BigInteger minContextSlot,
-                                                                                       final DataSlice dataSlice,
-                                                                                       final PublicKey owner,
-                                                                                       final PublicKey programId) {
+                                                                                        final BigInteger minContextSlot,
+                                                                                        final DataSlice dataSlice,
+                                                                                        final PublicKey owner,
+                                                                                        final PublicKey programId) {
     return tokenAccounts("getTokenAccountsByOwner", owner, "programId", programId, commitment, minContextSlot, dataSlice, BYTES_IDENTITY);
   }
 
@@ -1580,8 +1589,9 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
                                               final BigInteger minContextSlot) {
     final var builder = new StringBuilder(256);
     builder.append(format("""
-        {"jsonrpc":"2.0","id":%d,"method":"getTransaction","params":["%s",{"commitment":"%s","maxSupportedTransactionVersion":%d,"encoding":"base64\"""",
-        id.incrementAndGet(), txSignature, commitment.getValue(), MAX_SUPPORTED_TRANSACTION_VERSION));
+            {"jsonrpc":"2.0","id":%d,"method":"getTransaction","params":["%s",{"commitment":"%s","maxSupportedTransactionVersion":%d,"encoding":"base64\"""",
+        id.incrementAndGet(), txSignature, commitment.getValue(), MAX_SUPPORTED_TRANSACTION_VERSION
+    ));
     appendMinContextSlot(builder, minContextSlot);
     return sendPostRequest(TRANSACTION, builder.append("}]}").toString());
   }
@@ -1693,7 +1703,8 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
     final var builder = new StringBuilder(160);
     builder.append(format("""
             {"jsonrpc":"2.0","id":%d,"method":"isBlockhashValid","params":["%s",{"commitment":"%s\"""",
-        id.incrementAndGet(), b58BlockHash, commitment.getValue()));
+        id.incrementAndGet(), b58BlockHash, commitment.getValue()
+    ));
     appendMinContextSlot(builder, minContextSlot);
     return sendPostRequest(CONTEXT_BOOL_VAL, builder.append("}]}").toString());
   }
@@ -1794,16 +1805,29 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
                                                     final String base64SignedTx,
                                                     final int maxRetries,
                                                     final BigInteger minContextSlot) {
-    final var builder = new StringBuilder(base64SignedTx.length() + 160);
-    builder.append(format("""
-            {"jsonrpc":"2.0","id":%d,"method":"sendTransaction","params":["%s",{"encoding":"base64\"""",
-        id.incrementAndGet(), base64SignedTx));
+    final var builder = new StringBuilder(base64SignedTx.length() + 222);
+    builder.append("""
+        {"jsonrpc":"2.0","id":""");
+    builder.append(id.incrementAndGet());
+
+    builder.append("""
+        ,"method":"sendTransaction","params":[\"""");
+    builder.append(base64SignedTx);
+
+    builder.append("""
+        ",{"encoding":"base64\"""");
     if (skipPreflight) {
       builder.append("""
           ,"skipPreflight":true""");
     }
-    builder.append(format("""
-        ,"preflightCommitment":"%s","maxRetries":%d""", preflightCommitment.getValue(), maxRetries));
+    builder.append("""
+        ,"preflightCommitment":\"""");
+    builder.append(preflightCommitment.getValue());
+
+    builder.append("""
+        ","maxRetries":""");
+    builder.append(maxRetries);
+
     appendMinContextSlot(builder, minContextSlot);
     return sendPostRequestNoWrap(sendTxResponseParser, builder.append("}]}").toString());
   }
@@ -1920,21 +1944,41 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
                                                              final boolean innerInstructions,
                                                              final SequencedCollection<PublicKey> accounts,
                                                              final BigInteger minContextSlot) {
-    final var builder = new StringBuilder(base64EncodedTx.length() + 256);
-    builder.append(format("""
-            {"jsonrpc":"2.0","id":%d,"method":"simulateTransaction","params":["%s",{"encoding":"base64","sigVerify":false,"replaceRecentBlockhash":%b,"innerInstructions":%b,"commitment":"%s\"""",
-        id.incrementAndGet(), base64EncodedTx, replaceRecentBlockhash, innerInstructions, commitment.getValue()));
-    appendMinContextSlot(builder, minContextSlot);
     final SequencedCollection<PublicKey> requested;
+    final String requestedAccounts;
     if (accounts == null || accounts.isEmpty()) {
       requested = List.of();
+      requestedAccounts = "";
     } else {
       requested = accounts;
-      builder.append(joinSimulationAccounts(accounts));
+      requestedAccounts = joinSimulationAccounts(accounts);
     }
+    final var builder = new StringBuilder(base64EncodedTx.length() + 247 + requestedAccounts.length());
+    builder.append("""
+        {"jsonrpc":"2.0","id":""");
+    builder.append(id.incrementAndGet());
+
+    builder.append("""
+        ,"method":"simulateTransaction","params":[\"""");
+    builder.append(base64EncodedTx);
+
+    builder.append("""
+        ",{"encoding":"base64","sigVerify":false,"replaceRecentBlockhash":""");
+    builder.append(replaceRecentBlockhash);
+
+    builder.append("""
+        ,"innerInstructions":""");
+    builder.append(innerInstructions);
+
+    builder.append("""
+        ,"commitment":\"""");
+    builder.append(commitment.getValue());
+    builder.append('"');
+
+    appendMinContextSlot(builder, minContextSlot);
     return sendPostRequest(
         applyGenericResponseValue((ji, context) -> TxSimulation.parse(requested, ji, context)),
-        builder.append("}]}").toString()
+        builder.append(requestedAccounts).append("}]}").toString()
     );
   }
 
