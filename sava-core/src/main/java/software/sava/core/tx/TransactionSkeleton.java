@@ -355,13 +355,9 @@ public interface TransactionSkeleton {
   /// @throws IllegalStateException if the serialized signature-slot count does not match the
   ///                               message header's required-signature count, or its prefix is
   ///                               not representable by a mutable transaction
-  /// @deprecated The instructions must be this message's own, which the skeleton parses itself.
-  ///             For legacy, v1, and v0 messages without lookup tables, [#createTransaction()]
-  ///             builds the same transaction. For v0 with lookup tables, use
-  ///             [#createTransaction(AddressLookupTable)] or
-  ///             [#createTransaction(LookupTableAccountMeta\[\])], which also keep the tables for
-  ///             later rebuilds, or [#createTransaction(AccountMeta\[\])] with accounts already
-  ///             resolved.
+  /// @deprecated The instructions must be this message's own, which the skeleton parses itself:
+  ///             [#createTransaction()] builds the same transaction for a legacy or v1 message,
+  ///             and says what becomes of a v0 one.
   @Deprecated(forRemoval = true)
   Transaction createTransaction(final List<Instruction> instructions);
 
@@ -376,7 +372,8 @@ public interface TransactionSkeleton {
   }
 
   /// Creates a mutable transaction after parsing instructions against `accounts`; it shares
-  /// [#data()] like [#createTransaction()].
+  /// [#data()] like [#createTransaction()], and wrapping a v0 message is deprecated as it is
+  /// there.
   ///
   /// @throws IllegalStateException as [#createTransaction()] does
   default Transaction createTransaction(final AccountMeta[] accounts) {
@@ -388,6 +385,12 @@ public interface TransactionSkeleton {
   /// [Transaction#serialized()] bytes are this skeleton's [#data()] array, shared rather than
   /// copied, so in-place changes such as signing or setting the block hash write into it; every
   /// other `createTransaction` overload shares it the same way.
+  ///
+  /// Wrapping a v0 message is deprecated, here and in [#createTransaction(AccountMeta\[\])]:
+  /// sava will stop holding v0 messages as mutable transactions, and both overloads will then
+  /// throw [IllegalStateException] for one. Build v1 from it with
+  /// [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with the static
+  /// signing methods of [Transaction].
   ///
   /// @throws IllegalStateException if the serialized signature-slot count does not match the
   ///                               message header's required-signature count, or its prefix is
@@ -441,95 +444,112 @@ public interface TransactionSkeleton {
     return builder;
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
   /// Creates a mutable transaction from the given instructions and one lookup table; like
   /// [#createTransaction()], it shares [#data()] and does not serialize the instructions.
   ///
   /// A v1 transaction, which has no lookup tables, ignores the table.
   ///
   /// @throws IllegalStateException as [#createTransaction()] does
-  // /// @deprecated use {@link TxBuilder} or {@link #prototypeTransaction} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
+  ///             hold one. Build v1 from a parsed v0 message with
+  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
+  ///             the static signing methods of [Transaction].
+  @Deprecated(forRemoval = true)
   Transaction createTransaction(final List<Instruction> instructions, final AddressLookupTable lookupTable);
 
-  // TODO: deprecate once v1 transactions are active on mainnet
   /// Creates a mutable transaction from the given instructions and lookup table; like
   /// [#createTransaction()], it shares [#data()] and does not serialize the instructions.
   ///
   /// A v1 transaction, which has no lookup tables, ignores the table.
   ///
   /// @throws IllegalStateException as [#createTransaction()] does
-  // /// @deprecated use {@link TxBuilder} or {@link #prototypeTransaction} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
+  ///             hold one. Build v1 from a parsed v0 message with
+  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
+  ///             the static signing methods of [Transaction].
+  @Deprecated(forRemoval = true)
   default Transaction createTransaction(final Instruction[] instructions, final AddressLookupTable lookupTable) {
     return createTransaction(Arrays.asList(instructions), lookupTable);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
   /// Creates a mutable transaction after parsing instructions against `accounts`; it shares
   /// [#data()] like [#createTransaction()].
   ///
   /// A v1 transaction, which has no lookup tables, ignores the table.
   ///
   /// @throws IllegalStateException as [#createTransaction()] does
-  // /// @deprecated use {@link TxBuilder} or {@link #prototypeTransaction} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
+  ///             hold one. Build v1 from a parsed v0 message with
+  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
+  ///             the static signing methods of [Transaction].
+  @Deprecated(forRemoval = true)
   default Transaction createTransaction(final AccountMeta[] accounts, final AddressLookupTable lookupTable) {
     final var instructions = parseInstructions(accounts);
     return createTransaction(instructions, lookupTable);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
   /// Creates a mutable transaction after resolving accounts through one lookup table; it shares
   /// [#data()] like [#createTransaction()].
   ///
   /// A v1 transaction, which has no lookup tables, ignores the table.
   ///
   /// @throws IllegalStateException as [#createTransaction()] does
-  // /// @deprecated use {@link TxBuilder} or {@link #prototypeTransaction} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
+  ///             hold one. Build v1 from a parsed v0 message with
+  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
+  ///             the static signing methods of [Transaction].
+  @Deprecated(forRemoval = true)
   default Transaction createTransaction(final AddressLookupTable lookupTable) {
     final var accounts = parseAccounts(lookupTable);
     return createTransaction(accounts, lookupTable);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
   /// Creates a mutable transaction after parsing instructions against `accounts`; it shares
   /// [#data()] like [#createTransaction()].
   ///
   /// A v1 transaction, which has no lookup tables, ignores the table.
   ///
   /// @throws IllegalStateException as [#createTransaction()] does
-  // /// @deprecated use {@link TxBuilder} or {@link #prototypeTransaction} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
+  ///             hold one. Build v1 from a parsed v0 message with
+  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
+  ///             the static signing methods of [Transaction].
+  @Deprecated(forRemoval = true)
+  @SuppressWarnings("removal")
   default Transaction createTransaction(final AccountMeta[] accounts,
                                         final LookupTableAccountMeta[] tableAccountMetas) {
     final var instructions = parseInstructions(accounts);
     return createTransaction(Arrays.asList(instructions), tableAccountMetas);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
   /// Creates a mutable transaction after resolving accounts through the given lookup metadata; it
   /// shares [#data()] like [#createTransaction()].
   ///
   /// A v1 transaction, which has no lookup tables, ignores the table.
   ///
   /// @throws IllegalStateException as [#createTransaction()] does
-  // /// @deprecated use {@link TxBuilder} or {@link #prototypeTransaction} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
+  ///             hold one. Build v1 from a parsed v0 message with
+  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
+  ///             the static signing methods of [Transaction].
+  @Deprecated(forRemoval = true)
+  @SuppressWarnings("removal")
   default Transaction createTransaction(final LookupTableAccountMeta[] tableAccountMetas) {
     final var accounts = parseAccounts(Arrays.stream(tableAccountMetas).map(LookupTableAccountMeta::lookupTable));
     return createTransaction(accounts, tableAccountMetas);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
   /// Creates a mutable transaction from the given instructions and lookup-table metadata; like
   /// [#createTransaction()], it shares [#data()] and does not serialize the instructions.
   ///
   /// A v1 transaction, which has no lookup tables, ignores the table.
   ///
   /// @throws IllegalStateException as [#createTransaction()] does
-  // /// @deprecated use {@link TxBuilder} or {@link #prototypeTransaction} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
+  ///             hold one. Build v1 from a parsed v0 message with
+  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
+  ///             the static signing methods of [Transaction].
+  @Deprecated(forRemoval = true)
+  @SuppressWarnings("removal")
   Transaction createTransaction(final List<Instruction> instructions, final LookupTableAccountMeta[] tableAccountMetas);
 }

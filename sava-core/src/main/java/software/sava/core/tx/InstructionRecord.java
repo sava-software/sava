@@ -101,6 +101,7 @@ record InstructionRecord(AccountMeta programId,
   }
 
   @Override
+  @SuppressWarnings("removal") // Required implementation of the retained array serializer.
   public int serialize(final byte[] out, int i, final AccountIndexLookupTableEntry[] accountIndexLookupTable) {
     final byte programIdIndex = lookupAccountIndexOrThrow(accountIndexLookupTable, programId.publicKey());
     if (programIdIndex == 0) {

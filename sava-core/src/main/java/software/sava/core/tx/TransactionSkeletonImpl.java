@@ -451,6 +451,7 @@ final class TransactionSkeletonImpl extends BaseTransactionSkeleton {
   }
 
   @Override
+  @SuppressWarnings("removal") // Required implementation of the retained lookup-table factories.
   public Transaction createTransaction(final List<Instruction> instructions,
                                        final AddressLookupTable lookupTable) {
     requireSignableSignatureLayout();
@@ -468,6 +469,7 @@ final class TransactionSkeletonImpl extends BaseTransactionSkeleton {
   }
 
   @Override
+  @SuppressWarnings("removal") // Required implementation of the retained lookup-table factories.
   public Transaction createTransaction(final List<Instruction> instructions,
                                        final LookupTableAccountMeta[] tableAccountMetas) {
     requireSignableSignatureLayout();

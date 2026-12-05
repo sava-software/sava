@@ -18,6 +18,7 @@ import static software.sava.core.tx.TxBuilderImpl.MAX_SERIALIZED_LENGTH_LEGACY;
 import static software.sava.core.tx.TxBuilderImpl.MERGE_ACCOUNT_META;
 
 // Legacy and v0 transaction formats.
+@SuppressWarnings("removal") // Holds and rebuilds v0 messages until their creation is removed.
 final class TransactionRecord extends BaseTransaction {
 
   // static final int MAX_BASE64_V1_SIZE = 5_464;

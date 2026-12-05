@@ -1,11 +1,31 @@
+# v0 transaction creation is deprecated
+
+Deprecated for removal in the release after 25.13.4. Nothing changes behaviour in that
+release: everything below works as before until it is removed. sava keeps reading v0:
+parsing v0 messages with `TransactionSkeleton`, resolving the addresses they load, and
+reading lookup-table accounts. Nothing in `software.sava.core.accounts.lookup` is deprecated.
+
+| Deprecated API | Instead |
+| --- | --- |
+| `Transaction.createTx` overloads taking an `AddressLookupTable` or `LookupTableAccountMeta[]` | Build v1 with `TxBuilder`. |
+| `TransactionSkeleton.createTransaction` overloads taking an `AddressLookupTable` or `LookupTableAccountMeta[]` | Build v1 from the parsed message with `prototypeTransaction(Instruction[])`, which needs any accounts its instructions load from lookup tables resolved first. That is a new message, so every signer signs it. Or keep the v0 bytes. To add a signature to a message others have already signed, leave the message as it is and fill the slot with the static `Transaction.sign(signer, bytes, msgOffset, msgLen, sigOffset)`. Replacing the blockhash with `Transaction.setBlockHash(bytes, hash)` invalidates every signature already in the bytes: every signer then signs again, with `Transaction.signInOrder(signers, bytes)` in message order. These static forms check less than the wrapped transaction did: `setBlockHash` does not check the hash's length, and the offset form of `sign` writes wherever `sigOffset` points. |
+| `Transaction.lookupTable()` and `tableAccountMetas()` | None. Without v0 creation a transaction has no table to report. |
+| `LookupTableAccountMeta` | None. It exists for v0 creation. |
+| `Instruction.serialize(byte[], int, AccountIndexLookupTableEntry[])` | Nothing in sava calls it. `Transaction.createTx` calls `Instruction.serialize(byte[], int, Map)`, which does not check that an index fits in one byte, where the deprecated overload throws: check the indexes that go into the map. |
+
+One thing will change at the removal with no compile error to announce it:
+`TransactionSkeleton.createTransaction()` and `createTransaction(AccountMeta[])` wrap a
+parsed v0 message today as they do a legacy or v1 one. For a v0 message they will throw
+`IllegalStateException`.
+
 # Migrating from 25.10.0 to 25.11.0
 
 25.11.0 introduces transaction format v1 and removes APIs that were already
 deprecated in 25.10.0. These removals are intentional breaking changes.
 Applications using them need source changes and recompilation. Legacy and v0
-transaction factories remain available; their deprecation is deferred until v1 is
-activated on mainnet, with removal to follow later. The deprecated RecentBlockhashes
-sysvar accessors also remain.
+transaction factories remained available in 25.11.0; the v0 ones have since been
+deprecated, as the section above says. The deprecated RecentBlockhashes sysvar
+accessors also remain.
 
 | Removed API | Replacement |
 | --- | --- |

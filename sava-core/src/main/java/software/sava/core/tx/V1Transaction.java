@@ -32,11 +32,13 @@ final class V1Transaction extends BaseTransaction {
   }
 
   @Override
+  @SuppressWarnings("removal") // Required implementation of the retained lookup-table accessors.
   public AddressLookupTable lookupTable() {
     return null;
   }
 
   @Override
+  @SuppressWarnings("removal") // Required implementation of the retained lookup-table accessors.
   public LookupTableAccountMeta[] tableAccountMetas() {
     return NO_TABLES;
   }

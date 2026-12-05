@@ -64,6 +64,10 @@ public interface Instruction {
 
   int mergeAccounts(final Map<PublicKey, AccountMeta> accounts);
 
+  /// @deprecated Nothing in sava calls it; `Transaction.createTx` serializes through
+  ///             [#serialize(byte\[\], int, Map)], which does not check that an index fits in
+  ///             one byte, where this overload throws.
+  @Deprecated(forRemoval = true)
   int serialize(final byte[] out, int i, final AccountIndexLookupTableEntry[] accountIndexLookupTable);
 
   int serialize(final byte[] out, int i, final Map<PublicKey, Integer> accountIndexLookupTable);

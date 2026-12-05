@@ -427,16 +427,19 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
   }
 
   @Override
+  @SuppressWarnings("removal") // Required implementation of the retained lookup-table factories.
   public Transaction createTransaction(final LookupTableAccountMeta[] tableAccountMetas) {
     return createTransaction();
   }
 
   @Override
+  @SuppressWarnings("removal") // Required implementation of the retained lookup-table factories.
   public Transaction createTransaction(final List<Instruction> instructions, final AddressLookupTable lookupTable) {
     return createTransaction(instructions);
   }
 
   @Override
+  @SuppressWarnings("removal") // Required implementation of the retained lookup-table factories.
   public Transaction createTransaction(final List<Instruction> instructions,
                                        final LookupTableAccountMeta[] tableAccountMetas) {
     return createTransaction(instructions);

@@ -9,6 +9,8 @@ import java.util.Map;
 
 import static software.sava.core.accounts.lookup.AddressLookupTable.LOOKUP_TABLE_MAX_ADDRESSES;
 
+/// @deprecated sava will stop creating v0 messages, the only use of this type.
+@Deprecated(forRemoval = true)
 public interface LookupTableAccountMeta {
 
   static LookupTableAccountMeta createMeta(final AddressLookupTable lookupTable, final int maxNumAccounts) {

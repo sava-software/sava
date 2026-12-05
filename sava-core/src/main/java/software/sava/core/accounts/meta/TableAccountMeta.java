@@ -7,6 +7,7 @@ import software.sava.core.encoding.CompactU16Encoding;
 
 import java.util.Map;
 
+@SuppressWarnings("removal") // The implementation of a type that goes with v0 creation.
 final class TableAccountMeta implements LookupTableAccountMeta {
 
   private final AddressLookupTable lookupTable;

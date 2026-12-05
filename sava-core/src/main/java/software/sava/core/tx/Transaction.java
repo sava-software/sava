@@ -41,39 +41,26 @@ public interface Transaction {
     return Arrays.copyOfRange(signedTransaction, offset, offset + Transaction.SIGNATURE_LENGTH);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
   static Transaction createTx(final PublicKey feePayer, final List<Instruction> instructions) {
     return createTx(feePayer == null ? null : AccountMeta.createFeePayer(feePayer), instructions);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
   static Transaction createTx(final AccountMeta feePayer, final List<Instruction> instructions) {
     final var accounts = HashMap.<PublicKey, AccountMeta>newHashMap(MAX_ACCOUNTS);
     final int serializedInstructionLength = mergeAccounts(feePayer, accounts, instructions);
     return createTx(instructions, serializedInstructionLength, TransactionRecord.sortLegacyAccounts(accounts));
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
   static Transaction createTx(final AccountMeta feePayer, final Instruction instruction) {
     return createTx(feePayer, List.of(instruction));
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
   static Transaction createTx(final List<Instruction> instructions) {
     return createTx((AccountMeta) null, instructions);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages. Build a v1 transaction with [TxBuilder].
+  @Deprecated(forRemoval = true)
   static Transaction createTx(final AccountMeta feePayer,
                               final List<Instruction> instructions,
                               final AddressLookupTable lookupTable) {
@@ -85,18 +72,17 @@ public interface Transaction {
     return createTx(instructions, serializedInstructionLength, TransactionRecord.sortV0Accounts(accounts), lookupTable);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages. Build a v1 transaction with [TxBuilder].
+  @Deprecated(forRemoval = true)
   static Transaction createTx(final PublicKey feePayer,
                               final List<Instruction> instructions,
                               final AddressLookupTable lookupTable) {
     return createTx(feePayer == null ? null : AccountMeta.createFeePayer(feePayer), instructions, lookupTable);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages. Build a v1 transaction with [TxBuilder].
+  @Deprecated(forRemoval = true)
+  @SuppressWarnings("removal")
   static Transaction createTx(final AccountMeta feePayer,
                               final List<Instruction> instructions,
                               final AddressLookupTable lookupTable,
@@ -110,16 +96,12 @@ public interface Transaction {
     }
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages. Build a v1 transaction with [TxBuilder].
+  @Deprecated(forRemoval = true)
   static Transaction createTx(final List<Instruction> instructions, final AddressLookupTable lookupTable) {
     return createTx((AccountMeta) null, instructions, lookupTable);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
   static Transaction createTx(final PublicKey feePayer,
                               final List<Instruction> instructions,
                               final Instruction... push) {
@@ -129,30 +111,18 @@ public interface Transaction {
     return createTx(feePayer, pushed);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
   static Transaction createTx(final List<Instruction> instructions, final Instruction... push) {
     return createTx(null, instructions, push);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
   static Transaction createTx(final PublicKey feePayer, final Instruction instruction) {
     return createTx(feePayer, List.of(instruction));
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
   static Transaction createTx(final Instruction instruction) {
     return createTx((AccountMeta) null, instruction);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
   static Transaction createTx(final List<Instruction> instructions, final AccountMeta[] sortedAccountKeys) {
     if (instructions.isEmpty()) {
       throw new IllegalArgumentException("No instructions provided");
@@ -161,25 +131,16 @@ public interface Transaction {
     return createTx(instructions, serializedInstructionLength, sortedAccountKeys);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
   static Transaction createTx(final Instruction instruction, final AccountMeta[] sortedAccountKeys) {
     return createTx(List.of(instruction), instruction.serializedLength(), sortedAccountKeys);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
   static Transaction createTx(final Instruction[] instructions,
                               final int serializedInstructionLength,
                               final Map<PublicKey, AccountMeta> mergedAccounts) {
     return createTx(Arrays.asList(instructions), serializedInstructionLength, TransactionRecord.sortV0Accounts(mergedAccounts));
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
   static Transaction createTx(final List<Instruction> instructions,
                               final int serializedInstructionLength,
                               final AccountMeta[] sortedAccounts) {
@@ -253,9 +214,8 @@ public interface Transaction {
     );
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages. Build a v1 transaction with [TxBuilder].
+  @Deprecated(forRemoval = true)
   static Transaction createTx(final List<Instruction> instructions,
                               final int serializedInstructionLength,
                               final Map<PublicKey, AccountMeta> mergedAccounts,
@@ -267,12 +227,12 @@ public interface Transaction {
     }
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
   /// With a lookup table, reorders `sortedAccounts` in place: message accounts first, then
   /// table-loaded accounts, each group keeping its relative order. Pass a clone to keep the input
   /// order. A null table serializes a legacy transaction and leaves the array unchanged.
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
+  ///
+  /// @deprecated sava will stop creating v0 messages. Build a v1 transaction with [TxBuilder].
+  @Deprecated(forRemoval = true)
   static Transaction createTx(final List<Instruction> instructions,
                               final int serializedInstructionLength,
                               final AccountMeta[] sortedAccounts,
@@ -405,9 +365,9 @@ public interface Transaction {
     }
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages. Build a v1 transaction with [TxBuilder].
+  @Deprecated(forRemoval = true)
+  @SuppressWarnings("removal")
   static Transaction createTx(final AccountMeta feePayer,
                               final List<Instruction> instructions,
                               final LookupTableAccountMeta[] tableAccountMetas) {
@@ -416,18 +376,18 @@ public interface Transaction {
     return createTx(instructions, serializedInstructionLength, accounts, tableAccountMetas);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages. Build a v1 transaction with [TxBuilder].
+  @Deprecated(forRemoval = true)
+  @SuppressWarnings("removal")
   static Transaction createTx(final PublicKey feePayer,
                               final List<Instruction> instructions,
                               final LookupTableAccountMeta[] tableAccountMetas) {
     return createTx(feePayer == null ? null : AccountMeta.createFeePayer(feePayer), instructions, tableAccountMetas);
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
+  /// @deprecated sava will stop creating v0 messages. Build a v1 transaction with [TxBuilder].
+  @Deprecated(forRemoval = true)
+  @SuppressWarnings("removal")
   static Transaction createTx(final List<Instruction> instructions,
                               final int serializedInstructionLength,
                               final Map<PublicKey, AccountMeta> mergedAccounts,
@@ -439,15 +399,16 @@ public interface Transaction {
     }
   }
 
-  // TODO: deprecate once v1 transactions are active on mainnet
   /// With one or more lookup tables, reorders `sortedAccounts` in place: message accounts first,
   /// then table-loaded accounts, each group keeping its relative order. Pass a clone to keep the
   /// input order. With several tables, each entry of `tableAccountMetas` is reset and refilled.
   /// An empty `tableAccountMetas` rebuilds a legacy transaction from `instructions` alone, neither
   /// using nor changing `sortedAccounts`, so an account only it holds, such as a fee payer, is
   /// dropped.
-  // /// @deprecated use {@link TxBuilder} to create a v1 transaction instead.
-  // @Deprecated
+  ///
+  /// @deprecated sava will stop creating v0 messages. Build a v1 transaction with [TxBuilder].
+  @Deprecated(forRemoval = true)
+  @SuppressWarnings("removal")
   static Transaction createTx(final List<Instruction> instructions,
                               final int serializedInstructionLength,
                               final AccountMeta[] sortedAccounts,
@@ -922,8 +883,14 @@ public interface Transaction {
 
   List<Instruction> instructions();
 
+  /// @deprecated sava will stop creating v0 messages, so a transaction will have no lookup table
+  ///             to report.
+  @Deprecated(forRemoval = true)
   AddressLookupTable lookupTable();
 
+  /// @deprecated As for [#lookupTable()].
+  @Deprecated(forRemoval = true)
+  @SuppressWarnings("removal")
   LookupTableAccountMeta[] tableAccountMetas();
 
   void setRecentBlockHash(final byte[] recentBlockHash);
