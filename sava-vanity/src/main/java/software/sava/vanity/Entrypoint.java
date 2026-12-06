@@ -4,6 +4,7 @@ import software.sava.core.accounts.pbkdf.KeyDerivation;
 import software.sava.core.accounts.vanity.*;
 
 import java.io.IOException;
+import java.io.PrintStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +13,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 public final class Entrypoint {
 
@@ -43,10 +48,8 @@ public final class Entrypoint {
           boolProp(moduleName, ps + "1337Numbers", true),
           boolProp(moduleName, ps + "1337Letters", true)
       );
-      if (subsequence != null) {
-        System.out.println("Character options for " + property + ':');
-        System.out.println(subsequence.charOptionsTable());
-      }
+      System.out.println("Character options for " + property + ':');
+      System.out.println(subsequence.charOptionsTable());
       return subsequence;
     }
   }
@@ -81,36 +84,45 @@ public final class Entrypoint {
     return val != null && !val.equalsIgnoreCase("false");
   }
 
-  private static char[] readPassword(final String moduleName) {
+  static char[] readPassword(final String moduleName) {
     if (!encryptionRequested(moduleName)) {
       return null;
     }
+    return readPassword(System.getenv(PASSWORD_ENV_VAR), () -> {
+      final var console = System.console();
+      if (console == null) {
+        throw new IllegalStateException(
+            "A console is required to securely read the encryption password, "
+                + "or supply it via the " + PASSWORD_ENV_VAR + " environment variable."
+        );
+      }
+      return promptForPassword(prompt -> console.readPassword(prompt), line -> console.printf("%s%n", line));
+    });
+  }
+
+  static char[] readPassword(final String envPassword, final Supplier<char[]> console) {
     // Allow the password to be supplied securely via an environment variable so that
     // generation can run non-interactively (e.g. headless / detached sessions). The
     // value is never placed on the command line or in a system property, so it is not
     // exposed in process listings; environment variables are only readable by the
     // process owner.
-    final var envPassword = System.getenv(PASSWORD_ENV_VAR);
     if (envPassword != null && !envPassword.isEmpty()) {
       return envPassword.toCharArray();
     }
-    final var console = System.console();
-    if (console == null) {
-      throw new IllegalStateException(
-          "A console is required to securely read the encryption password, "
-              + "or supply it via the " + PASSWORD_ENV_VAR + " environment variable."
-      );
-    }
+    return console.get();
+  }
+
+  static char[] promptForPassword(final Function<String, char[]> prompt, final Consumer<String> notice) {
     for (; ; ) {
-      final char[] password = console.readPassword("Enter encryption password: ");
-      final char[] confirm = console.readPassword("Confirm encryption password: ");
+      final char[] password = prompt.apply("Enter encryption password: ");
+      final char[] confirm = prompt.apply("Confirm encryption password: ");
       try {
         if (password == null || password.length == 0) {
-          console.printf("Password must not be empty.%n");
+          notice.accept("Password must not be empty.");
           continue;
         }
         if (!Arrays.equals(password, confirm)) {
-          console.printf("Passwords did not match, please try again.%n");
+          notice.accept("Passwords did not match, please try again.");
           continue;
         }
         return password.clone();
@@ -127,17 +139,28 @@ public final class Entrypoint {
 
   static void main() throws InterruptedException {
     final var moduleName = Entrypoint.class.getModule().getName();
+    final int status = run(moduleName, System.getProperty(HostEncoding.PROPERTY), () -> readPassword(moduleName), System.err);
+    if (status != 0) {
+      System.exit(status);
+    }
+  }
 
+  /// Returns 0 when the search has run, or [HostEncoding#STATUS] when a run that reads a password
+  /// is refused on a host whose native encoding is `nativeEncoding`.
+  static int run(final String moduleName,
+                 final String nativeEncoding,
+                 final Supplier<char[]> passwordSource,
+                 final PrintStream err) throws InterruptedException {
     if (encryptionRequested(moduleName)) {
       // Before anything else runs: the host is a precondition of a run that reads a password (the
       // wrapper checks its own arguments first; the launcher deliberately answers the host first).
-      final var refusal = HostEncoding.refusal();
+      final var refusal = HostEncoding.refusal(nativeEncoding);
       if (refusal != null) {
-        System.err.println(refusal);
-        System.exit(HostEncoding.STATUS);
+        err.println(refusal);
+        return HostEncoding.STATUS;
       }
     }
-    final char[] password = readPassword(moduleName);
+    final char[] password = passwordSource.get();
     try {
       run(moduleName, password);
     } finally {
@@ -145,9 +168,10 @@ public final class Entrypoint {
         Arrays.fill(password, '\0');
       }
     }
+    return 0;
   }
 
-  private static void run(final String moduleName, final char[] password) throws InterruptedException {
+  static void run(final String moduleName, final char[] password) throws InterruptedException {
     final var beginsWith = getSequence(moduleName, "prefix", 'p');
     final var endsWith = getSequence(moduleName, "suffix", 's');
 
@@ -217,7 +241,6 @@ public final class Entrypoint {
       );
 
       final long delayNanos = durationProp(moduleName, "logDelay", Duration.ofSeconds(5)).toNanos();
-      final long upperBound = numThreads * (long) checkFound;
 
       final int numCombinations;
       final String basePattern;
@@ -244,33 +267,43 @@ public final class Entrypoint {
           basePattern
       );
 
-      int numFound = 0;
-      final long start = System.nanoTime();
-      for (Result result; ; ) {
-        result = generator.poll(delayNanos, TimeUnit.NANOSECONDS);
-        if (result == null) {
-          final long duration = System.nanoTime() - start;
-          final long numSearched = generator.numSearched();
-          System.out.printf(
-              """
-                  Found %,d key(s) out of [%,d, %,d) in %s
-                  """,
-              numFound,
-              numSearched, numSearched + upperBound,
-              formatDuration(Duration.ofNanos(duration))
-          );
-        } else {
-          System.out.printf(
-              """
-                  Found account [%s] in %s
-                  """,
-              result.publicKey(),
-              formatDuration(Duration.ofMillis(result.durationMillis()))
-          );
-          if (++numFound >= findNumKeys) {
-            executor.shutdownNow();
-            return;
-          }
+      report(generator, delayNanos, numThreads, checkFound, findNumKeys, System::nanoTime);
+      executor.shutdownNow();
+    }
+  }
+
+  static void report(final VanityAddressGenerator generator,
+                     final long delayNanos,
+                     final int numThreads,
+                     final int checkFound,
+                     final int findNumKeys,
+                     final LongSupplier nanoTime) throws InterruptedException {
+    final long upperBound = numThreads * (long) checkFound;
+    int numFound = 0;
+    final long start = nanoTime.getAsLong();
+    for (Result result; ; ) {
+      result = generator.poll(delayNanos, TimeUnit.NANOSECONDS);
+      if (result == null) {
+        final long duration = nanoTime.getAsLong() - start;
+        final long numSearched = generator.numSearched();
+        System.out.printf(
+            """
+                Found %,d key(s) out of [%,d, %,d) in %s
+                """,
+            numFound,
+            numSearched, numSearched + upperBound,
+            formatDuration(Duration.ofNanos(duration))
+        );
+      } else {
+        System.out.printf(
+            """
+                Found account [%s] in %s
+                """,
+            result.publicKey(),
+            formatDuration(Duration.ofMillis(result.durationMillis()))
+        );
+        if (++numFound >= findNumKeys) {
+          return;
         }
       }
     }

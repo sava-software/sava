@@ -55,7 +55,7 @@ public final class VerifyKey {
     }
   }
 
-  private static char[] readPassword() {
+  static char[] readPassword() {
     return readPassword(System.getenv(PASSWORD_ENV), () -> {
       final var console = System.console();
       if (console == null) {
@@ -140,7 +140,7 @@ public final class VerifyKey {
             Integer.parseInt(properties.getProperty("parallelism", "").strip()),
             Integer.parseInt(properties.getProperty("iterations", "").strip()));
         // Same headroom as the generator; this is a preflight, not an allocation guarantee.
-        if (memoryKb > 0 && ((long) memoryKb << 10) + (128L << 20) > checks.maxHeap()) {
+        if (((long) memoryKb << 10) + (128L << 20) > checks.maxHeap()) {
           err.println(MEMORY_FAILURE);
           return 1;
         }

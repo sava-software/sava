@@ -3,6 +3,7 @@ package software.sava.vanity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.Signer;
 import software.sava.core.accounts.pbkdf.KeyDerivation;
@@ -15,17 +16,25 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.security.GeneralSecurityException;
+import java.security.PrivateKey;
 import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Properties;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /// Saved-key recovery checks using only the public RFC 8032 test-vector secret.
 /// The address is fixed independently of the file's metadata; a successful exit
@@ -335,6 +344,223 @@ final class VerifyKeyTests {
     Files.writeString(file, "kdf=argon2id\nmemoryKB=2147483647\nparallelism=1\niterations=1\n");
     assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> fail("invalid parameters before prompt"), checks), 1,
         "FAIL: Invalid Argon2id parameters in the encrypted properties file.");
+  }
+
+  /// The signer the RFC 8032 secret makes, without a key file or a derivation.
+  private static Signer seedSigner() {
+    return Signer.createFromKeyPair(Signer.createKeyPairBytesFromPrivateKey(HexFormat.of().parseHex(SEED_HEX)));
+  }
+
+  /// A regular file with no KDF settings: the checks below replace decryption with a stub.
+  private static Path stubKeyFile(final Path dir) throws Exception {
+    return Files.writeString(dir.resolve("stub.properties"), "pubKey=" + ADDRESS + "\n");
+  }
+
+  private static final VerifyKey.SignatureVerifier LIBRARY = (key, message, signature) -> key.verifySignature(message, signature);
+
+  /// Accepts exactly the first message it is shown, whatever the signature.
+  private static VerifyKey.SignatureVerifier acceptsOnlyTheFirstMessage() {
+    final var first = new AtomicReference<byte[]>();
+    return (_, message, _) -> {
+      first.compareAndSet(null, message.clone());
+      return Arrays.equals(first.get(), message);
+    };
+  }
+
+  @Test
+  void legacyMappingKeepsEveryAsciiCharacter() {
+    final var ascii = new char[128];
+    for (int c = 0; c < ascii.length; ++c) {
+      ascii[c] = (char) c;
+    }
+    assertArrayEquals(ascii.clone(), VerifyKey.legacyDockerPassword(ascii));
+  }
+
+  @Test
+  void aPassReportsOnlyThePassAndTheVerifiers(@TempDir final Path dir) throws Exception {
+    final var checks = utf8Checks((_, _) -> seedSigner(), LIBRARY, VerifyKey::verifyWithJdk, 512L << 20);
+    final var result = run(new String[]{stubKeyFile(dir).toString(), ADDRESS}, () -> PASSWORD.toCharArray(), checks);
+    assertEquals(0, result.status(), result.toString());
+    assertEquals("PASS: Decrypted the saved key and verified signing for " + ADDRESS + System.lineSeparator()
+        + "Verified with Bouncy Castle and JDK SunEC; both rejected a changed message." + System.lineSeparator(), result.out());
+    assertEquals("", result.err());
+  }
+
+  /// The signed message must carry a nonce from the random source the caller supplies, so a
+  /// verifier cannot pass on a message it has seen before.
+  @Test
+  void theSignedMessageCarriesANonceFromTheGivenRandom(@TempDir final Path dir) throws Exception {
+    final var nonce = new byte[32];
+    new TestRandom().nextBytes(nonce);
+    final var messages = new ArrayList<byte[]>();
+    final VerifyKey.SignatureVerifier recording = (key, message, signature) -> {
+      messages.add(message.clone());
+      return key.verifySignature(message, signature);
+    };
+    final var checks = utf8Checks((_, _) -> seedSigner(), recording, VerifyKey::verifyWithJdk, 512L << 20);
+    assertEquals(0, run(new String[]{stubKeyFile(dir).toString(), ADDRESS}, () -> PASSWORD.toCharArray(), checks).status());
+    final var signed = new String(messages.getFirst(), StandardCharsets.US_ASCII);
+    assertTrue(signed.contains(HexFormat.of().formatHex(nonce)), signed);
+  }
+
+  /// The message both verifiers must refuse is the signed one with a single bit changed, the
+  /// change a verifier is least likely to notice.
+  @Test
+  void theChangedMessageDiffersFromTheSignedOneInASingleBit(@TempDir final Path dir) throws Exception {
+    final var messages = new ArrayList<byte[]>();
+    final VerifyKey.SignatureVerifier recording = (key, message, signature) -> {
+      messages.add(message.clone());
+      return key.verifySignature(message, signature);
+    };
+    final var checks = utf8Checks((_, _) -> seedSigner(), recording, VerifyKey::verifyWithJdk, 512L << 20);
+    assertEquals(0, run(new String[]{stubKeyFile(dir).toString(), ADDRESS}, () -> PASSWORD.toCharArray(), checks).status());
+    assertEquals(2, messages.size());
+    final byte[] signed = messages.getFirst();
+    final byte[] changed = messages.getLast();
+    assertEquals(signed.length, changed.length);
+    int changedBits = 0;
+    for (int i = 0; i < signed.length; ++i) {
+      changedBits += Integer.bitCount((signed[i] ^ changed[i]) & 0xFF);
+    }
+    assertEquals(1, changedBits);
+  }
+
+  /// An Ed25519 signature is 64 bytes; anything else fails even if both verifiers say yes.
+  @Test
+  void aSignatureOfTheWrongLengthFailsTheSigningCheck(@TempDir final Path dir) throws Exception {
+    final var genuine = seedSigner();
+    final var truncating = new Signer() {
+      @Override
+      public PublicKey publicKey() {
+        return genuine.publicKey();
+      }
+
+      @Override
+      public PrivateKey privateKey() {
+        return genuine.privateKey();
+      }
+
+      @Override
+      public Signer createDedicatedSigner() {
+        return this;
+      }
+
+      @Override
+      public int sign(final byte[] message, final int msgOffset, final int msgLen, final int outPos) {
+        throw new UnsupportedOperationException();
+      }
+
+      @Override
+      public byte[] sign(final byte[] message, final int msgOffset, final int msgLen) {
+        return Arrays.copyOf(genuine.sign(message, msgOffset, msgLen), 63);
+      }
+
+      @Override
+      public byte[] sign(final byte[] message) {
+        return Arrays.copyOf(genuine.sign(message), 63);
+      }
+    };
+    final var checks = utf8Checks((_, _) -> truncating, acceptsOnlyTheFirstMessage(), acceptsOnlyTheFirstMessage(), 512L << 20);
+    assertFailure(run(new String[]{stubKeyFile(dir).toString(), ADDRESS}, () -> PASSWORD.toCharArray(), checks), 1,
+        "FAIL: The saved key's signature did not pass both Ed25519 verifiers.");
+  }
+
+  @Test
+  void aVerifierErrorFailsTheSigningCheck(@TempDir final Path dir) throws Exception {
+    final var checks = utf8Checks((_, _) -> seedSigner(), (_, _, _) -> {
+      throw new GeneralSecurityException("must not print exception detail");
+    }, VerifyKey::verifyWithJdk, 512L << 20);
+    assertFailure(run(new String[]{stubKeyFile(dir).toString(), ADDRESS}, () -> PASSWORD.toCharArray(), checks), 1,
+        "FAIL: Could not complete the offline signing check.");
+  }
+
+  /// genKeys.sh gives a one-thread Argon2id run a heap of memoryKB plus a 128 MiB buffer; the
+  /// verifier claims the same headroom, so a heap of exactly that size must pass its preflight.
+  @Test
+  void aHeapThatExactlyFitsTheGeneratorsBudgetPassesThePreflight(@TempDir final Path dir) throws Exception {
+    final var file = Files.writeString(dir.resolve("argon2id.properties"),
+        "kdf=argon2id\nmemoryKB=19456\nparallelism=1\niterations=1\n");
+    final long budget = 19456L * 1024 + 128L * 1024 * 1024;
+    final var loaded = new AtomicInteger();
+    final BiFunction<Properties, char[], Signer> loader = (_, _) -> {
+      loaded.incrementAndGet();
+      throw new IllegalStateException("stub: no decryption");
+    };
+    final var fits = utf8Checks(loader, (_, _, _) -> fail("must not verify"), (_, _, _) -> fail("must not verify"), budget);
+    assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> PASSWORD.toCharArray(), fits), 1,
+        "FAIL: Could not decrypt and validate the saved key. Check the password and encrypted properties file.");
+    assertEquals(1, loaded.get());
+    final var tooSmall = utf8Checks(loader, (_, _, _) -> fail("must not verify"), (_, _, _) -> fail("must not verify"), budget - 1);
+    assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> fail("preflight before prompt"), tooSmall), 1,
+        "FAIL: Insufficient heap for key derivation. Increase --maxHeap (or Java -Xmx) for this file's KDF settings.");
+    assertEquals(1, loaded.get());
+  }
+
+  /// A properties file keeps the whitespace that trails a value, as a hand-edited key file may:
+  /// the KDF's name and its three numbers are still read, so the heap preflight still refuses.
+  @Test
+  void argon2idValuesMayCarryTrailingWhitespace(@TempDir final Path dir) throws Exception {
+    final var file = Files.writeString(dir.resolve("argon2id.properties"),
+        "kdf=argon2id \nmemoryKB=19456 \nparallelism=1 \niterations=1 \n");
+    final long budget = 19456L * 1024 + 128L * 1024 * 1024;
+    final var checks = utf8Checks((_, _) -> fail("must not load"), (_, _, _) -> fail("must not verify"),
+        (_, _, _) -> fail("must not verify"), budget - 1);
+    assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> fail("preflight before prompt"), checks), 1,
+        "FAIL: Insufficient heap for key derivation. Increase --maxHeap (or Java -Xmx) for this file's KDF settings.");
+  }
+
+  @Test
+  void anUnreadableKeyFileIsReportedAsAPermissionProblem(@TempDir final Path dir) throws Exception {
+    assumeTrue(dir.getFileSystem().supportedFileAttributeViews().contains("posix"), "POSIX permissions");
+    final var file = stubKeyFile(dir);
+    Files.setPosixFilePermissions(file, Set.of());
+    try {
+      assumeFalse(Files.isReadable(file), "this user reads files regardless of permissions");
+      assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> fail("unreadable file must not request a password")), 1,
+          "FAIL: Could not read the key file. Check file permissions and the Docker user mapping.");
+    } finally {
+      Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+    }
+  }
+
+  /// The run a real launch makes reads the host's encoding from the JVM's own property.
+  @Test
+  @ResourceLock(Resources.SYSTEM_PROPERTIES)
+  void theLauncherRunReadsTheNativeEncoding(@TempDir final Path dir) {
+    final var missing = new String[]{dir.resolve("missing.properties").toString(), ADDRESS};
+    final var original = System.getProperty(HostEncoding.PROPERTY);
+    try {
+      for (final var encoding : new String[]{"GBK", "UTF-8"}) {
+        System.setProperty(HostEncoding.PROPERTY, encoding);
+        final var out = new ByteArrayOutputStream();
+        final var err = new ByteArrayOutputStream();
+        final int status;
+        try (final var stdout = new PrintStream(out, true, StandardCharsets.UTF_8);
+             final var stderr = new PrintStream(err, true, StandardCharsets.UTF_8)) {
+          status = VerifyKey.run(missing, () -> fail("must not read a password"), new TestRandom(), stdout, stderr);
+        }
+        final var expected = encoding.equals("GBK")
+            ? new Result(2, "", HostEncoding.refusal("GBK") + System.lineSeparator())
+            : new Result(1, "", "FAIL: The key file must exist and be a regular file." + System.lineSeparator());
+        assertEquals(expected, new Result(status, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8)));
+      }
+    } finally {
+      if (original == null) {
+        System.clearProperty(HostEncoding.PROPERTY);
+      } else {
+        System.setProperty(HostEncoding.PROPERTY, original);
+      }
+    }
+  }
+
+  /// The module's build keeps the password variable out of the JVMs it starts, so there this test
+  /// always runs; one started any other way may have it set.
+  @Test
+  void withoutThePasswordVariableOrAConsoleThePasswordIsRefused() {
+    final var environment = System.getenv("SAVA_VANITY_ENCRYPT_PASSWORD");
+    assumeTrue(environment == null || environment.isEmpty(), "the password variable is set");
+    assumeTrue(System.console() == null, "a console is attached");
+    assertThrows(IllegalStateException.class, VerifyKey::readPassword);
   }
 
   @Test

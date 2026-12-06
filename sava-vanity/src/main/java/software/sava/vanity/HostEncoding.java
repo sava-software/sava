@@ -31,9 +31,4 @@ final class HostEncoding {
         : "FAIL: Encrypted-key passwords require a UTF-8 locale (" + PROPERTY + " is " + nativeEncoding
         + "); select an installed UTF-8 locale using LANG or LC_ALL.";
   }
-
-  /// The refusal for this JVM's host, null when it can carry a password.
-  static String refusal() {
-    return refusal(System.getProperty(PROPERTY));
-  }
 }

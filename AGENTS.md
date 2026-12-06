@@ -170,8 +170,8 @@ content this file is supposed to carry beyond the template above.
 (`core/util`), `pitestCrypto`, `pitestVanity`, `pitestAccounts`, `pitestSysvar`,
 `pitestPbkdf`, `pitestPrimitives` (`rpc` + `programs` + `serial` + `zk`). sava-rpc:
 `pitestResponses`, `pitestClient`, `pitestWs`, `pitestEncoding`
-(`json` + `json/http/request`). This list is checked by `:sava-core:docsInSync` and
-`:sava-rpc:docsInSync` (both wired into `check`), so a registered suite missing here
+(`json` + `json/http/request`). sava-vanity: `pitestLauncher`. This list is checked by
+each module's `docsInSync` (wired into `check`), so a registered suite missing here
 fails the build.
 
 **Where the gate runs.** CI runs only `check` — serialized PIT is too slow for hosted

@@ -1,0 +1,19 @@
+!sava-hardening-baseline-schema,1
+software.sava.vanity.Entrypoint,lambda$readPassword$0,NullReturnValsMutator,NO_COVERAGE # console adapter # line 99
+software.sava.vanity.Entrypoint,main,RemoveConditionalMutator_EQUAL_ELSE,NO_COVERAGE # exit shell # line 143
+software.sava.vanity.Entrypoint,main,RemoveConditionalMutator_EQUAL_IF,NO_COVERAGE # exit shell # line 143
+software.sava.vanity.Entrypoint,main,VoidMethodCallMutator,NO_COVERAGE # exit shell # line 144
+software.sava.vanity.Entrypoint,readPassword,NullReturnValsMutator,NO_COVERAGE # console adapter # line 91
+software.sava.vanity.VerifyKey,lambda$readPassword$0,NullReturnValsMutator,NO_COVERAGE # console adapter # line 64
+software.sava.vanity.VerifyKey,lambda$readPassword$0,RemoveConditionalMutator_EQUAL_IF,SURVIVED # console adapter # line 61
+software.sava.vanity.VerifyKey,legacyDockerPassword,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 232
+software.sava.vanity.VerifyKey,main,RemoveConditionalMutator_EQUAL_ELSE,NO_COVERAGE # exit shell # line 53
+software.sava.vanity.VerifyKey,main,RemoveConditionalMutator_EQUAL_IF,NO_COVERAGE # exit shell # line 53
+software.sava.vanity.VerifyKey,main,VoidMethodCallMutator,NO_COVERAGE # exit shell # line 54
+software.sava.vanity.VerifyKey,readPassword,NullReturnValsMutator,NO_COVERAGE # console adapter # line 59
+software.sava.vanity.VerifyKey,run,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # decoder-backed check # line 110
+software.sava.vanity.VerifyKey,run,RemoveConditionalMutator_ORDER_ELSE,SURVIVED # decoder-backed check # line 106
+software.sava.vanity.VerifyKey,run,RemoveConditionalMutator_ORDER_IF,SURVIVED # decoder-backed check # line 106
+software.sava.vanity.Entrypoint,lambda$readPassword$0,RemoveConditionalMutator_EQUAL_IF,SURVIVED # console adapter # line 93
+software.sava.vanity.Entrypoint,lambda$readPassword$1,NullReturnValsMutator,NO_COVERAGE # console adapter # line 99
+software.sava.vanity.Entrypoint,lambda$readPassword$2,NakedReceiverMutator,NO_COVERAGE # console adapter # line 99

@@ -1,8 +1,11 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import software.sava.build.hardening.task.PitestExecTask
 import software.sava.build.jlink.JlinkImageTask
 
 plugins {
   id("software.sava.build.feature.jlink")
+  id("software.sava.build.feature.hardening")
+  id("sava.docs-in-sync")
 }
 
 testModuleInfo {
@@ -20,6 +23,16 @@ tasks.withType<Test>().configureEach {
   }
 }
 
+// The tests of the launchers' refusal for a run with no password source read their own JVM's
+// environment, so an operator's exported password would change what they see, in `check` and in
+// what a mutation run kills. Removed as the task starts: an environment edited while the build is
+// configured is kept whole in the configuration cache and reused by later builds.
+listOf(tasks.withType<Test>(), tasks.withType<PitestExecTask>()).forEach { workers ->
+  workers.configureEach {
+    doFirst { (this as ProcessForkOptions).environment.remove("SAVA_VANITY_ENCRYPT_PASSWORD") }
+  }
+}
+
 // The launcher tests drive verifyKey.sh and genKeys.sh against process stubs, so both scripts
 // are inputs of the test task; an edit re-runs it instead of restoring a cached result. Their
 // terminal cases open a pseudo-terminal through the FFM linker from the patched test module.
@@ -32,6 +45,30 @@ tasks.test {
   jvmArgs("--enable-native-access=software.sava.vanity")
   useJUnitPlatform {
     excludeTags("runtime")
+  }
+}
+
+hardening {
+  mutation.register("launcher") {
+    // Property parsing, the host-encoding refusal and saved-key verification. The shell
+    // wrappers and the built image run in other processes, where PIT sees nothing, so the
+    // launcher and runtime tests are not target tests.
+    targetClasses = listOf("software.sava.vanity.*")
+    // test sources share this package, and not all of them are named *Tests*
+    excludedClasses = listOf(
+      "software.sava.vanity.*Tests*",
+      "software.sava.vanity.LauncherHarness*",
+      "software.sava.vanity.Pty*",
+      "software.sava.vanity.Subprocess*",
+      "software.sava.vanity.fixture.*"
+    )
+    targetTests = "software.sava.vanity.EntrypointTests,software.sava.vanity.HostEncodingTests,software.sava.vanity.VerifyKeyTests"
+    // fluent receiver-returning calls fired in the trial (config/pitest/README.md)
+    mutators = "STRONGER,EXPERIMENTAL_NAKED_RECEIVER"
+  }
+  mutation.configureEach {
+    timeoutFactor = 2.0
+    timeoutConst = 1500L
   }
 }
 

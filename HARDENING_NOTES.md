@@ -77,8 +77,9 @@ stops being true, this is the decision to revisit.
 
 ## sava-vanity
 
-Has a test source set but no PIT suite. The launcher tests run in the module's
-ordinary `test` task, so `check` covers them: `LauncherHarness` stubs `java`, `docker` and
+`pitestLauncher` mutates the launcher's classes against the in-process tests only. The
+launcher tests run in the module's ordinary `test` task, so `check` covers them, and PIT
+sees nothing of them: `LauncherHarness` stubs `java`, `docker` and
 `gradlew` with Bash scripts. The cases that need a real terminal use `Pty`, a
 pseudo-terminal opened through the FFM linker (`posix_openpt` and friends in libc).
 `:sava-vanity:check` and root `check` therefore require a POSIX host with `/bin/bash`;
@@ -116,9 +117,9 @@ from a downstream Rust adaptation's practice).
   exercised for real.
 - **Unowned packages — closed 2026-08-04, this edge is gone.** The repo carries **no**
   `declineExclusionAudit` record and the audit reports 0 explicitly declined in
-  both modules. What a clean gate
-  still says nothing about: **sava-vanity's application module**, which registers
-  no suite at all.
+  every module. What a clean gate
+  still says nothing about: **sava-vanity's shell wrappers and its built image**, which
+  run in other processes.
 - **The ws suites' timing seams have a background-thread ceiling** — the
   check-loop mutants that leave the loop no finite completion are the audited
   `cause:liveness` timeout set, not ordinary kills
