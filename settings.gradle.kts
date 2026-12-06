@@ -72,8 +72,8 @@ buildscript {
 }
 
 plugins {
-  id("software.sava.build") version "21.8.11"
-  id("software.sava.build.feature.jdk-provisioning") version "21.8.11"
+  id("software.sava.build") version "21.8.12"
+  id("software.sava.build.feature.jdk-provisioning") version "21.8.12"
 }
 
 if (providers.gradleProperty("dependencyAudit").isPresent) {

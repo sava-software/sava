@@ -36,15 +36,18 @@ provenance of sava's own artifacts.
   for one, is sava-build's README ("The policy and what it trusts").
 - **Keys listed in [`version-scoped-keys.txt`](version-scoped-keys.txt)**, trusted only for
   the exact versions in the policy. These are the PIT and ArcMutate signers, for whose
-  publisher no source was found, and keys that signed old releases and must not vouch for new
-  ones: expired keys, DSA-1024 keys and retired release managers' keys.
+  publisher no source was found.
+- **SHA-256 checksums, with the key ignored,** for each file signed by a key that must not
+  vouch. No rule trusts such a key. sava-build's README ("The policy and what it trusts")
+  says which keys those are, gives the entry's form and says why a rule beside it would
+  not do.
 - **SHA-256 checksums** for artifacts that are not signed, such as the jmh plugin's jar,
   module metadata, marker POM and sources jar and the kotlin-dsl marker from the Gradle
   Plugin Portal, and the antlr libraries PIT depends on. Since sava-build 21.8.5 the root
   build resolves neither the jmh plugin nor jmh-core's chain; only `-p jmh` does, so a trim
   judged from the root build alone would drop entries the jmh build still needs.
 - **Nothing else.** Key servers are disabled, so keys come only from the committed keyring,
-  and there are no ignored keys or trusted-artifact exemptions.
+  and there are no trusted-artifact exemptions and no ignored key but in those entries.
 
 No ordinary build resolves the dependency-analysis plugin either. Since sava-build 21.8.8,
 which stopped shipping it, the root `settings.gradle.kts` puts the plugin on the settings
@@ -54,9 +57,9 @@ plugin's chain for that run. Measured at the 21.8.11 adoption (plugin 3.21.0) fr
 empty Gradle home, the audit run alone meets the rules for `com.autonomousapps`,
 `com.squareup.okio`, `com.squareup.moshi` and `com.squareup:kotlinpoet`/`kotlinpoet-jvm`
 (one Square key), `dev.zacsweers.moshix`, `com.github.ben-manes.caffeine:caffeine`,
-`com.google.guava` and `com.google.j2objc:j2objc-annotations`, and the exact-version rules
+`com.google.guava` and `com.google.j2objc:j2objc-annotations`, and the checksum entries
 for `com.google.guava:guava-parent:26.0-android` and `org.sonatype.oss:oss-parent:9`, whose
-keys are on the version-scoped list; the chain's errorprone, jspecify and Kotlin modules
+signing keys must not vouch; the chain's errorprone, jspecify and Kotlin modules
 fall under rules the ordinary builds still meet through other versions or modules. A trim
 judged without
 an audit run would drop the audit's rules, and the release checklist would be the first to
@@ -105,19 +108,22 @@ the policy scopes it to `jetty-bom` and `jetty-ee11-bom` only.
 2. A "Dependency verification failed" report names each refused artifact and the reason.
    - **A PIT or ArcMutate bump**: check the release, then change the `version` on that key's
      rule.
-   - **A new release signed by a key that must not vouch** (an expired, DSA-1024 or retired
-     release manager's key): stop and find out why an old key signed a new release. Do not
-     extend its version. An existing old release that a dependency change brings into the
-     graph under one of these keys can be added as another exact version once checked. A
-     key that a trim dropped comes back from git history, its exact-version rule, its list
-     line and its keyring block together, never from a write run: step 3 consults key
+   - **A new release signed by a key that must not vouch**: stop and find out why an old key
+     signed a new release. An existing old release that a dependency change brings into the
+     graph under such a key is one this policy has never trusted, and so is a file of a
+     converted release that has no entry yet: sava-build's README (step 2 of "Adopting and
+     updating") says what its checksum has to rest on, which is never that key's signature
+     over a fresh download.
+   - **A key that a trim dropped** comes back from git history, never from a write run: a
+     version-scoped key as its exact-version rule, its list line and its keyring block
+     together, a key that must not vouch as its entries and its block. Step 3 consults key
      servers while writing and drafts the key as an exact-version rule without its list line
-     or as per-artifact `<pgp>` entries, which `verificationPolicy` refuses. Its notice puts
-     this restore first since sava-build 21.8.4; the widening fixes it offers after it, drop
-     the version or trust the publisher's group or module, are for a current key the
-     publisher confirms or gradle/gradle corroborates, and taken for an old release
-     manager's or a weak key they would hand it the whole module. A chain trimmed in
-     a commit of its own comes back alone:
+     or as per-artifact `<pgp>` entries, which `verificationPolicy` refuses. For a
+     version-scoped key its notice puts this restore first since sava-build 21.8.4; the
+     widening fixes it offers after it, drop the version or trust the publisher's group or
+     module, are for a current key the publisher confirms or gradle/gradle corroborates.
+     For a key that must not vouch it refuses every rule. A chain trimmed in a commit of
+     its own comes back alone:
 
      ```sh
      git show <trim commit> -- gradle/verification-metadata.xml gradle/verification-keyring.keys \
@@ -126,7 +132,11 @@ the policy scopes it to `jetty-bom` and `jetty-ee11-bom` only.
 
      The JMH 1.36 chain (commons-math3 3.2, commons-parent 28, apache 13), which only a
      `-PjmhVersion=1.36` run of the jmh build meets, left this way after sava-build 21.8.3
-     moved the harness to 1.37. A library signer the list holds as unauthenticated, should
+     moved the harness to 1.37. Its three keys must not vouch and it left as rules, before
+     sava-build 21.8.12 turned such rules into checksum entries, so this command no longer
+     brings it back: the guard refuses those rules, and the chain's files are held to what
+     the case above asks of a release this policy has never trusted. A
+     library signer the list holds as unauthenticated, should
      one ever join the two tool signers, follows the tool bump above instead.
    - **A new signing key**: confirm the fingerprint from the publisher (its KEYS file, README
      or site, or a maintainer's GitHub-registered key), never from a key server alone, then
@@ -177,16 +187,19 @@ the policy scopes it to `jetty-bom` and `jetty-ee11-bom` only.
    `-PdependencyAudit` added (`build` then includes the scope check), so a draft that has to
    cover that chain, a new plugin version's above all, is a second run with the property.
    An entry no build resolves any more, the audit run counted among the builds, is trimmed
-   by hand: its rule, its list line and the keyring block no remaining rule names, cut with
+   by hand: its rule or its entries, its list line and the keyring block that no remaining
+   rule and no entry's ignored key names (a list line that says `must-not-vouch` stays: it
+   is then all that keeps a later write run from bringing the key back as a rule), cut with
    one adjacent blank line (the one before it for the file's last block; the export drops a
    blank line left at the end), then proved by write runs from the root, without and with
-   `-PdependencyAudit`, `-p jmh` and `-p soak` that change nothing, each standalone
+   `-PdependencyAudit`, `-p jmh` and `-p soak` that change nothing but the rules they
+   draft again for keys that must not vouch, which are discarded, each standalone
    build's keyring link re-created afterwards, and by step 4's cold run. The root
    build has not resolved the JMH Gradle plugin since sava-build 21.8.5, so the plugin's
    jar, module metadata and marker POM are drafted only by the same write run from `-p jmh`
    with its step-1 task, `jmhJar` (a new harness version's chain by that run with
-   `-PjmhVersion=<v>` added; a chain trimmed in its own commit, such as JMH 1.36's, comes
-   back from git history as step 2 says), after which `jmh/gradle/verification-keyring.keys`
+   `-PjmhVersion=<v>` added; step 2 says how a chain trimmed in its own commit comes back,
+   and why JMH 1.36's no longer does), after which `jmh/gradle/verification-keyring.keys`
    is re-created as a link. No write run drafts the plugin's sources jar: an IntelliJ sync
    of `jmh/` is the only thing that resolves it.
 
@@ -210,8 +223,8 @@ the policy scopes it to `jetty-bom` and `jetty-ee11-bom` only.
    keys.openpgp.org and keyserver.ubuntu.com, reads revocation and expiry from the copies
    they hold, re-reads gradle/gradle's policy for the keys the version-scoped list's header
    trusts on corroboration alone, and writes `build/reports/verification/key-status.tsv`.
-   A revoked key still trusted without a version, or a key a server left undecided, fails
-   it. An expired key, a revoked key already at exact versions, a key no server holds, an
+   A revoked key that any rule still trusts, or a key a server left undecided, fails
+   it. An expired key, a key no server holds, an
    expired or revoked signing subkey of a current key, a key whose expiry no server copy
    tells, a withdrawn corroboration, and a gradle/gradle policy that could not be fetched
    to check corroboration warn. Gradle itself checks neither expiry nor revocation, which is
@@ -224,6 +237,8 @@ No step needs the IDE: no IntelliJ sync is owed after a policy change, and a ses
 not ask for one. A sync resolves through the same policy, so it can refuse an artifact and
 never admit one to a build. The known artifacts only a sync resolves are the Gradle sources
 zip, under the `gradle:gradle` rule, Groovy's sources, under the `org.apache.groovy` key,
+the sources jar of each module a key that must not vouch signed, under the entry whose
+reason ends `only resolved by IDE sync`,
 and, in a sync of `jmh/` opened as its own Gradle project, the jmh plugin's unsigned
 sources jar, whose pin moves with the plugin (the root build has not resolved the plugin
 since sava-build 21.8.5). A trim keeps those entries. A session that removes or narrows one

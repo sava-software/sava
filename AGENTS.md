@@ -372,8 +372,8 @@ just new prose. Print the template the *installed* plugin carries rather than
 copying a possibly newer block out of sava-build's moving `main`.
 
 **This repo pins a published sava-build release.** The three pins — both ids in the root
-`settings.gradle.kts` and the one in `jmh/build.gradle.kts` — read `21.8.11`, adopted on
-2026-12-03; `HARDENING_NOTES.md` records the resolved jar's SHA-256 and attestation. **The
+`settings.gradle.kts` and the one in `jmh/build.gradle.kts` — read `21.8.12`, adopted on
+2026-12-06; `HARDENING_NOTES.md` records the resolved jar's SHA-256 and attestation. **The
 pins must move together**; a settings-only bump has silently missed the jmh pin more than
 once. `jmh/build.gradle.kts` also declares the JMH Gradle plugin,
 `id("me.champeau.jmh") ... apply false`, which is not a sava-build pin: it is held at

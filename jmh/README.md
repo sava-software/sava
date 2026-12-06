@@ -97,9 +97,9 @@ Measured 2026-07-14 on an Apple Silicon macOS box, JMH 1.36, `-PjmhFork=3`
 the signal, not the absolute numbers. Both Base58Bench tables are JMH 1.36's,
 the default harness until sava-build 21.8.3 moved it to 1.37: a 1.37 row is a
 different harness, so re-measure both sides before comparing against them. A
-`-PjmhVersion=1.36` run is refused until the three policy entries only JMH
-1.36's graph needed come back from git history, as
-`../gradle/verification/README.md` describes.
+`-PjmhVersion=1.36` run is refused: the policy no longer admits the three
+releases only JMH 1.36's graph needed, and `../gradle/verification/README.md`
+says what admitting them again takes.
 
 | Workload | old ns/op | new ns/op | into ns/op | Speedup |
 |---|---|---|---|---|

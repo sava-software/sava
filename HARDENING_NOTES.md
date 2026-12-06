@@ -9,6 +9,16 @@ Suites target by package wildcard with explicit exclusions, never an allowlist,
 so a new class in a covered package is mutated by default. Packages without a
 suite are deliberate scope decisions rather than omissions.
 
+## Released sava-build 21.8.12 — 2026-12-06
+
+All three plugin pins advance from 21.8.11 to the published `software.sava:sava-build:21.8.12`.
+`:sava-core:savaBuildIdentity` reported that coordinate, `local override: inactive`, and loaded
+JAR SHA-256 `3624d7aca27b987f7661103324667717b90f13918c06e71e47df1ed69e9baf69`.
+`gh attestation verify`, with `--signer-workflow` and `--source-ref refs/tags/21.8.12`, verified
+SLSA v1 provenance from `.github/workflows/gradle_plugin_publish.yml` at the tag's commit,
+`c3677271d0c9fbbc4bdb246f397dffcfb2fb9f27`, for the jar. The adoption's commit message holds
+the rest.
+
 ## Released sava-build 21.8.11 — 2026-12-03
 
 All three plugin pins advance from 21.8.10 to the published `software.sava:sava-build:21.8.11`.
