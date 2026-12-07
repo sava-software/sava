@@ -27,6 +27,12 @@
 
 * **rpc:** build the simulate and send request bodies without formatting the transaction ([ba76f30](https://github.com/sava-software/sava/commit/ba76f302f8db2e7089fec60b0a9cebcf694edd5e))
 
+### Notes
+
+* **rpc:** `RewardType` gains `VAT_DEBIT` and `BLOCK_REVENUE_SHARING`. An exhaustive `switch` over it without a `default` needs the new cases at recompile, and one that is already compiled throws `MatchException` when it meets either value.
+* **rpc:** `InflationReward` gains a seventh component, `blockRewardAmount`, so a record deconstruction pattern written against six needs it at recompile. The six-argument constructor and the existing accessors are unchanged.
+* **core:** creating v0 transactions is deprecated for removal; build v1 with `TxBuilder`. Nothing changes behaviour in this release, and reading v0 stays. `MIGRATION.md` lists each deprecated method and what to use instead.
+
 ## [25.13.4](https://github.com/sava-software/sava/compare/25.13.3...25.13.4) (2026-11-10)
 
 
