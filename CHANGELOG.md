@@ -1,5 +1,32 @@
 # Changelog
 
+## [25.13.5](https://github.com/sava-software/sava/compare/25.13.4...25.13.5) (2026-12-07)
+
+
+### Features
+
+* **core:** deprecate v0 transaction creation for removal ([7caa8bc](https://github.com/sava-software/sava/commit/7caa8bcd21126ece3a737ee147a6a9d09d900e0f))
+* **rpc:** deprecate BorshIoError's payload constructor with its accessor ([69f3529](https://github.com/sava-software/sava/commit/69f35298206b25d64ac786c825e50a0e2570b4e1))
+* **rpc:** support Agave reward fields and retire obsolete response APIs ([5cb8984](https://github.com/sava-software/sava/commit/5cb8984b5df7d170b68738f49c7c7a0696fa8abe))
+
+
+### Bug Fixes
+
+* **core:** createFromPrivateKey refuses a private key shorter than 32 bytes ([f9fd15e](https://github.com/sava-software/sava/commit/f9fd15e02da8f6a26f8aa4ebff0a100e300c4103))
+* **core:** encryptKey refuses a 64-byte key whose halves do not match ([f9fd15e](https://github.com/sava-software/sava/commit/f9fd15e02da8f6a26f8aa4ebff0a100e300c4103))
+* **core:** generatePublicKey wipes the two scratch arrays it allocates ([f9fd15e](https://github.com/sava-software/sava/commit/f9fd15e02da8f6a26f8aa4ebff0a100e300c4103))
+* **core:** public-key derivation in encryptKey with a 32-byte key no longer queries Bouncy Castle's SHA-512 policy ([f9fd15e](https://github.com/sava-software/sava/commit/f9fd15e02da8f6a26f8aa4ebff0a100e300c4103))
+* **core:** validateKeyPair no longer quotes the key it was given in a mismatch refusal, and a vanity signature-check refusal no longer quotes the private key ([f9fd15e](https://github.com/sava-software/sava/commit/f9fd15e02da8f6a26f8aa4ebff0a100e300c4103))
+* **core:** wipe private-key copies in Signer's key checks and factories ([f9fd15e](https://github.com/sava-software/sava/commit/f9fd15e02da8f6a26f8aa4ebff0a100e300c4103))
+* **rpc:** an integer outside -128 to 255 among a key-pair array's first 64 is refused as it is read ([f9fd15e](https://github.com/sava-software/sava/commit/f9fd15e02da8f6a26f8aa4ebff0a100e300c4103))
+* **vanity:** genKeys.sh no longer passes its SAVA_VANITY_ENCRYPT_PASSWORD export on to its Gradle build ([f9fd15e](https://github.com/sava-software/sava/commit/f9fd15e02da8f6a26f8aa4ebff0a100e300c4103))
+* **vanity:** genKeys.sh no longer traces the key-file password ([f9fd15e](https://github.com/sava-software/sava/commit/f9fd15e02da8f6a26f8aa4ebff0a100e300c4103))
+
+
+### Performance Improvements
+
+* **rpc:** build the simulate and send request bodies without formatting the transaction ([ba76f30](https://github.com/sava-software/sava/commit/ba76f302f8db2e7089fec60b0a9cebcf694edd5e))
+
 ## [25.13.4](https://github.com/sava-software/sava/compare/25.13.3...25.13.4) (2026-11-10)
 
 
