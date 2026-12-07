@@ -21,6 +21,13 @@ import java.util.concurrent.CompletableFuture;
 /// `deferPings` holds each ping's future open instead of settling it, so a test can choose when
 /// a ping resolves relative to later cycles. That lets tests order send completion, peer contact,
 /// deadline claims, and transport replacement without a scheduler race.
+///
+/// To drive the engine, construct `SolanaJsonRpcWebsocket` directly (its constructor is
+/// package-private) with a [RecordingExecutor], so that no check-loop thread races the test, and
+/// pass this to `onOpen` / `onText`. Subscribe before the `onOpen` you assert on:
+/// `queueSubscription` only queues and signals, and `onOpen` runs a send pass on the test's own
+/// thread. A `registerAll` scope changes none of this: its calls queue as they do alone, only
+/// their signal waits for the scope's return, and `onOpen` or `checkCycle` still sends them.
 final class RecordingWebSocket implements WebSocket {
 
   final List<String> sentText = new ArrayList<>();

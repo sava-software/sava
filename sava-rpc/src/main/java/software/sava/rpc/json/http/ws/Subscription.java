@@ -64,6 +64,8 @@ public interface Subscription<T> extends Consumer<T>, Runnable {
 
   String key();
 
+  /// `null` for a logs registration, even one that names an address: it is keyed by string, and
+  /// [#key()] is that address in base58, or `all`.
   PublicKey publicKey();
 
   long msgId();

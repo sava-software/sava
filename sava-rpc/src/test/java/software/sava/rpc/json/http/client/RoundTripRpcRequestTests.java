@@ -1015,7 +1015,7 @@ final class RoundTripRpcRequestTests extends RpcRequestTests {
   }
 
   /// A signature the node does not know answers `"result":null`, which parses to a hollow `Tx`
-  /// rather than to `null`: published behaviour, documented in CONVENTIONS.md, pinned here.
+  /// rather than to `null`: published behaviour, pinned here.
   @Test
   void getTransactionUnknownSignatureYieldsAHollowTx() {
     final var txSignature = "49aroTSh9ehQ4q5WXXwLWorGcJXmpUkf8ty5nWfjXc6HoB1Grq45nRNxi5ngtRhN7zb9fGnVKM8FvKF9gg5hy8ca";
@@ -1231,6 +1231,7 @@ final class RoundTripRpcRequestTests extends RpcRequestTests {
       final int numAccounts = Objects.requireNonNull(entry.skeleton()).numAccounts();
       assertEquals(numAccounts, entry.meta().preBalances().size());
       assertEquals(numAccounts, entry.meta().postBalances().size());
+      assertTrue(entry.meta().rewards().isEmpty(), "an explicit \"rewards\":null reads as an empty list");
     }
 
     // Legacy: a vote, the transaction that fills a real block. No compute budget instructions, so

@@ -87,10 +87,10 @@ jlinkApplication {
   // No bound provider this tool needs is loaded at run time (jdk.localedata's was, for the %,d
   // progress count, the only locale-sensitive output, whose grouping separator now follows CLDR
   // root, 1,000, on every host). The plugin's default since 21.7.0, explicit so the image task
-  // stops printing what binding would have linked; HARDENING_NOTES.md (21.7.1) records which
-  // modules that is and why none is needed, and its 2026-10-28 section why jdk.charsets, named for
-  // a while, is not either: the launchers refuse a host whose native encoding is not UTF-8 before
-  // anything else runs (HostEncoding), the shell wrappers refuse before starting a JVM, and the
+  // stops printing what binding would have linked; HARDENING_NOTES.md (sava-vanity) records why
+  // none is needed. jdk.charsets, named for a while, is not needed either: before a run that
+  // reads a password, the launchers refuse a host whose native encoding is not UTF-8
+  // (HostEncoding), the shell wrappers refuse before starting a JVM, and the
   // Docker image runs under its own C.UTF-8, so java.base's charsets are the only ones a password
   // is ever decoded in.
   bindServices = false

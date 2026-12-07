@@ -27,6 +27,13 @@ import static java.lang.System.Logger.Level.ERROR;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+/// Extend this class to cover an RPC method: one `registerRequest(expectedRequest, response)`,
+/// which both asserts the outgoing body and stubs the reply, plus one call. The JSON-RPC `id` is
+/// stripped before comparison, so expected bodies can hard-code `"id":1`.
+///
+/// The request queue is shared by the tests of a class and is not cleared between them, so a test
+/// that fails mid-way leaves entries the next test's requests consume: read the first failure in a
+/// run, not the last.
 @Execution(ExecutionMode.SAME_THREAD)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class RpcRequestTests implements HttpHandler {

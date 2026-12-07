@@ -107,7 +107,7 @@ final class ParseExtensionsTests {
   /// Every Token-2022 authority is a `MaybeNull<Address>` on the wire: absence is written as
   /// 32 zero bytes, not as a shorter or absent field. sava decodes that to a non-null
   /// [PublicKey] equal to [PublicKey#NONE] rather than to `null`, so an absence test is a
-  /// comparison, never a null check. See CONVENTIONS.md.
+  /// comparison, never a null check.
   @Test
   void zeroableOptionAuthoritiesDecodeAsPublicKeyNone() {
     final byte[] data = new byte[Integer.BYTES + MetadataPointer.BYTES];

@@ -33,7 +33,9 @@ provenance of sava's own artifacts.
   version-scoped list's header names them. Gradle's
   own publishing key also covers the Gradle sources IntelliJ downloads for editing build
   scripts. What counts as a publisher source, and when gradle/gradle's corroboration stands in
-  for one, is sava-build's README ("The policy and what it trusts").
+  for one, is sava-build's README ("The policy and what it trusts"). The `org.apache.groovy`
+  rule stays group-wide: sava-build's README narrows it to `groovy-bom` only where no build
+  compiles against the Gradle API, and `gradle/plugins` does.
 - **Keys listed in [`version-scoped-keys.txt`](version-scoped-keys.txt)**, trusted only for
   the exact versions in the policy. These are the PIT and ArcMutate signers, for whose
   publisher no source was found.
@@ -178,7 +180,7 @@ the policy scopes it to `jetty-bom` and `jetty-ee11-bom` only.
    drafts such a line when one metadata file reaches it twice, from the metadata cache and
    from a fresh parse: a write run that is the first build to parse a POM whose parent or
    imported BOM is already cached, or a module cached from one repository and parsed fresh
-   from another. The 2026-11-20 entry in `HARDENING_NOTES.md` records the reproduction.
+   from another.
    Gradle never removes a stale entry, and it downloads missing keys from the default key
    servers while writing, even with key servers disabled for verification (only `--offline`
    stops it), so authenticate any key it adds. Run it without `-PsavaBuildLocalRepo`: with

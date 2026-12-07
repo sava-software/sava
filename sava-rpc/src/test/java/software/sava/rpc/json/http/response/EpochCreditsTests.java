@@ -10,8 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// The credit fields are `u64` on the wire and their raw bits in a `long` here (CONVENTIONS.md,
-/// "Unsigned longs and sentinel zeros"). Agave's Alpenglow migration marker,
+/// The credit fields are `u64` on the wire and their raw bits in a `long` here. Agave's
+/// Alpenglow migration marker,
 /// `(Epoch::MAX, u64::MAX, u64::MAX)` from `agave:votor-messages/src/migration.rs`, is the value
 /// that made the signed reader throw `value is too large for long` on every `getVoteAccounts`
 /// answer carrying it, for as long as the marker sits inside the RPC's credit window.

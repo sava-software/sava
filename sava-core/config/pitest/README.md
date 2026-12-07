@@ -35,8 +35,8 @@ killed sibling regress unnoticed behind its accepted twin.
 
 This file holds the arguments in force, one section per suite. What a run
 counted, added, pruned or killed is that run's output and git's history; the
-per-suite scope decisions and the dated mutator-set trial tables are in
-`HARDENING_NOTES.md` (§sava-core, §Mutator-set trials). Retired arguments that
+dated mutator-set trial tables are in
+`HARDENING_NOTES.md` (§Mutator-set trials). Retired arguments that
 still teach something are kept apart, under "History (not evidence)" at the
 end, so none of them reads as live evidence.
 
@@ -117,7 +117,7 @@ Mutator set: `STRONGER,EXPERIMENTAL_NAKED_RECEIVER` — the latter fired in the
 2026-07-22 trial (`HARDENING_NOTES.md` §Mutator-set trials).
 `EXPERIMENTAL_BIG_DECIMAL` / `EXPERIMENTAL_BIG_INTEGER` stay off: they generate
 nothing here, because this package's only arithmetic is the `int`-taking
-`movePointLeft`/`movePointRight` (§pitestDecimal, and the comment at the
+`movePointLeft`/`movePointRight` (the comment at the
 suite's registration in `sava-core/build.gradle.kts`).
 
 ### Accepted families
@@ -215,8 +215,8 @@ equality and parity.
 ### Audited timeouts
 
 Every member is in `Ed25519Util`. Each read `TIMED_OUT` identically solo and
-under gate load in the 2026-07-22 mode comparison (`HARDENING_NOTES.md` §Mode
-comparison), and each was observed `TIMED_OUT` again in the 2026-09-05 and
+under gate load in the 2026-07-22 mode comparison, and
+each was observed `TIMED_OUT` again in the 2026-09-05 and
 2026-09-25 certification runs.
 
 - `Ed25519Util.pow2523`, `RemoveConditionalMutator_ORDER_IF` on `a >= 0`: the
@@ -730,8 +730,7 @@ and IV draws, the key wipes and `RawSecretKey`; what remains is argued here.
 
 Mutator set: `STRONGER,EXPERIMENTAL_NAKED_RECEIVER` — the latter fired in the
 2026-07-22 trial (`HARDENING_NOTES.md` §Mutator-set trials). Targets the whole
-package since 2026-08-04 (`HARDENING_NOTES.md` §pitestVanity records the
-retired `Subsequence*` allowlist).
+package since 2026-08-04.
 
 No accepted mutants since 2026-11-18, so there is no `vanity-accepted.csv` and no
 provenance pair: the prune writer removed both with the last row (History).
@@ -857,9 +856,8 @@ provenance pair.
   and, as the suite's only member, `tx-timeouts.csv` with it.
 
 Retired arguments kept because each teaches something a reader might otherwise
-repeat. Nothing here supports a current row or audited timeout; run counts,
-prune procedures and certification receipts are in git and
-`HARDENING_NOTES.md`.
+repeat. Nothing here supports a current row or audited timeout; run counts
+and prune procedures are in git.
 
 **`Base58.limbsLength` — resource, not liveness (killed 2026-08-05).** Its
 mutants inflated the bit-bound estimate (`/ 1_000` → `* 1_000`, `>> 5` →

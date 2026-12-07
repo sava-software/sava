@@ -23,14 +23,11 @@ or on the CLI, never in `settings.gradle.kts`:
 ./gradlew check -PsavaBuildLocalRepo=../sava-build/build/sava-test-repo --dependency-verification lenient
 ```
 
-While set, every `software.sava.build*` plugin id resolves to the `0.0.0-test` module
-from that repo and the pinned versions are ignored (a warning is logged, with the age of
-the last publish). The `0.0.0-test` artifacts are unsigned local build output, so strict
-dependency verification refuses them; `--dependency-verification lenient` reports them
-instead of failing. Pass it with the property and for nothing else (with the property in
-`~/.gradle/gradle.properties`, on every command), never set
+Pass `--dependency-verification lenient` with the property and for nothing else (with the
+property in `~/.gradle/gradle.properties`, on every command), never set
 `org.gradle.dependency.verification` in a user-wide `gradle.properties`, and never commit
-trust for `0.0.0-test` (`verificationPolicy` rejects a `component` pin of it). An `includeBuild`
+trust for `0.0.0-test` (`verificationPolicy` rejects a `component` pin of it);
+`gradle/verification/README.md` ("Unpublished sava-build") says why. An `includeBuild`
 of a sibling repository is verified under this policy too, its own build logic included, and
 gets no trust of its own, since CI never resolves that graph; a refusal there is answered with
 the same flag on that run, never with a rule. **The publish
@@ -80,12 +77,14 @@ Consumers depend on current behaviour, including behaviour that looks like a def
 When you find one:
 
 - **Pin it with a test, document it at the declaration, and report it — do not
-  change it.** Several surprising behaviours are load-bearing and deliberate; see
-  `CONVENTIONS.md`.
+  change it.** Several surprising behaviours are load-bearing and deliberate.
 - Additive fixes (a new overload, a clamp on an unvalidated input) are fine.
   Changing what an existing signature returns is not, without the user's say-so.
 - Deprecate with `@Deprecated(forRemoval = true)` and a javadoc `@deprecated` that
   says what changed and how to keep the old behaviour.
+- The repository's `always-bump-patch` policy does not make compatibility notes optional;
+  it only keeps the resulting release version at patch granularity. The release-please PR
+  states a change that consumers can observe.
 
 ## Quality gate & mutation ratchet
 
@@ -97,10 +96,6 @@ paste is a step of every plugin bump. `hardeningHelp` is the authority on task n
 flags and options for the installed version — this file deliberately keeps **no**
 independently maintained copy of plugin task semantics, because a stale local
 paraphrase is worse than a lookup.
-
-Everything sava-specific — which suites exist, what has been measured here, which
-mutants are accepted and why — lives under "sava-specific hardening facts" after the
-template, and in the documents that section points to.
 
 <!-- hardening-template block:start -->
 - Work with the module's `test` task; a push needs `check`. Unless it bumps sava-build
@@ -177,17 +172,7 @@ content this file is supposed to carry beyond the template above.
 `pitestResponses`, `pitestClient`, `pitestWs`, `pitestEncoding`
 (`json` + `json/http/request`). This list is checked by `:sava-core:docsInSync` and
 `:sava-rpc:docsInSync` (both wired into `check`), so a registered suite missing here
-fails the build. Per-suite scope decisions, deviations and the full per-package history
-are in `HARDENING_NOTES.md`; every accepted mutant's written reason is in the owning
-module's `config/pitest/README.md`.
-
-**Whole-population ownership, closed 2026-08-04.** `mutationOwnershipAudit` reported 56
-production classes owned by no suite (45 in sava-core, 11 in sava-rpc). All 56 were closed
-by *targeting* them, not by declining them: the five suites above were added and
-`pitestVanity` was widened from its `Subsequence*` allowlist to the whole package. The
-audit now reports **0 explicitly declined** in both modules, so this repo carries no
-`declineExclusionAudit` record at all, and the honest reading of a green certification is
-that every compiled production class sits in some suite's target universe.
+fails the build.
 
 **Where the gate runs.** CI runs only `check` — serialized PIT is too slow for hosted
 runners — so `hardeningCertify`, `verificationKeyStatus` from the root (it asks the key
@@ -195,11 +180,7 @@ servers and gradle/gradle's policy, so it sits outside `check`), the module-dire
 check and an explicit local `fuzzAll` campaign are owned by the local release checklist,
 not by CI.
 
-The scope check fails on a `requires` that should be `requires transitive` and on one
-nothing uses. It left `check` with sava-build 21.8.8, which stopped shipping the
-dependency-analysis plugin: `settings.gradle.kts` declares the plugin on demand, under
-`-PdependencyAudit`, so that a release build never loads it, and no CI job passes the
-property. Run it before a release pull request is merged; nothing else in this repository
+Run the scope check before a release pull request is merged; nothing else in this repository
 runs it:
 
 ```sh
@@ -223,62 +204,19 @@ evidence.
 certificate scoped to `software.sava.*`, expiring 15/08/2027; it is committed on purpose
 (with a `.gitignore` allow-rule) because it is a certificate, not a secret, and carries
 no subscription URL. It selects the PIT **toolchain**, and therefore the mutant
-population: measured 2026-08-04 on the source of that date, `pitestWs` generated **605
-mutants unlicensed and 573 licensed**. Freshness controls do not change that — ordinary,
-`-PnoMutationHistory` and `hardeningCertify` runs all report the licensed count, because
-they disable reuse only and keep `com.arcmutate:base` on the tool classpath. The absolute
-numbers move with the source (the licensed `pitestWs` population measured 580 after the
-2026-08-08 websocket liveness work and 1,527 at the 2026-11-10 sava-build 21.8.7 adoption),
-so read the current count from the suite's own output, not from this file. The unlicensed
-count has not been re-measured since 2026-08-04, so treat the 605/573 pair as a ratio
-observed once rather than a current figure.
-Consequences recorded in `HARDENING_NOTES.md`: sava's baselines were all first written
-unlicensed, so a handful of accepted rows had no licensed counterpart and were reported
-unmatched on every run. On 2026-10-07 the owner settled that **the licensed toolchain is
+population. On 2026-10-07 the owner settled that **the licensed toolchain is
 the population of record**: a row the licensed engine never generates is an unmatched row
 like any other and leaves through the prune writer, and the stock engine's population is
-not consulted. The rows retired under that rule are listed under History in
-`sava-rpc/config/pitest/README.md` (2026-10-07) and `sava-core/config/pitest/README.md`
-(decimal's pair, 2026-11-20).
-
-**Baseline schema.** Accepted records carry the schema-1 marker, stamped by
-`migrateMutationBaselines` once all three pins had moved together; `downgradeMutationBaselines`
-is the rollback half. The round trip was exercised on 2026-08-04: migration added only the
-marker (0 rows canonicalized), a second migration was a byte-for-byte fixed point, and
-downgrade restored every file exactly. Timeout audit sets stay unversioned by design and
-were byte-identical through all of it.
-
-**Record provenance.** Each accepted record is paired with a plain `<suite>-pitest-version`
-stamp and a `<suite>-pitest-toolchain.tsv` sidecar binding PIT, the JUnit plugin, the
-ordered tool artifacts, the ArcMutate base, and the selected certificate's identity and
-expiry. **Never edit either file by hand** — that is not style advice: hand-writing a stamp
-without its sidecar produces a *torn* pair, which fails closed on every reading path with
-"exactly one of … exists". Both absent is the announced legacy state; anything else is a
-refusal. `pitest<Suite>BaselineRebase` is the only path that writes them, and the only
-sanctioned way to adopt a PIT, tool-artifact, ArcMutate-base or certificate change: it runs
-fresh and history-free, keeps every existing row, seeds genuinely new ones `# untriaged`,
-and stamps provenance only after the observation succeeds. All 17 suites were rebased on
-2026-08-04 and each reported *retained all N accepted row(s); the current population added
-nothing*, so certification now records zero legacy-unbound suites. `BaselineUpdate` is an
-ordinary report rewrite, not a toolchain operation.
+not consulted.
 
 **Family labels after a retag.** A family label is triage metadata and the one baseline
 component no writer owns. `BaselineRetag` pairs same-key sibling rows by line distance and
 says so in its notice; it cannot know which physical mutant a label described. When its
 pairing rotates labels between same-key rows, the owner corrects the labels by hand and
 names the key and both lines in the commit message; row keys, `# line` tags and provenance
-stamps are still never hand-edited. The 2026-10-07 rotations and 48dd43c9 are the
-precedents.
-
-**Ruled out here, with the measurement.** `EXPERIMENTAL_BIG_INTEGER` fired zero times in
-every candidate suite (this code constructs and compares Big values but does no Big
-arithmetic) and is left off; `EXPERIMENTAL_NAKED_RECEIVER` is enabled on exactly the
-suites whose trial saw it fire, and on no other. Both trial tables are in
-`HARDENING_NOTES.md`, which is also
-where the JUnit-6 `@Execution`/`@TestInstance` inheritance question and the
-`module-info`-services question are settled — no sava module declares or consumes a
-service today. What keeps `decimal` short of 100% is its documented allocation-routing
-equivalents, whose "fix" was tried and reverted, not a gap.
+stamps are still never hand-edited. The check to repeat after every retag or prune is two
+scans: each row's tagged source line against the construct its family argues, and each
+label against the README with the History sections excluded.
 
 **Published-API rule beats the ratchet — and "shrink the API" is the owner's call, not
 the ratchet's.** "Refactor it out of existence" is a legal outcome for a *new* mutant,
@@ -286,12 +224,10 @@ never a licence to edit published API to retire one. `SolanaRpcWebsocket.Builder
 is the worked example: its two default methods shipped in **25.8.2**, the getter's
 `NullReturnVals` mutant read `NO_COVERAGE`, and making them abstract to delete it would
 break every external `Builder` at recompile (and defer an `AbstractMethodError` for one
-already compiled) in a repo whose release config is `always-bump-patch`. That change was
-made, then reverted, and the mutant killed from the outside instead — before the owner
+already compiled) in a repo whose release config is `always-bump-patch`. The owner
 settled it differently: **the clock was never public API material.** It is a test seam,
 and on 2026-08-04 it moved to the package-private `SolanaRpcWebsocketBuilder` beside
 `executorService` and `scheduler`, which were already impl-only for the same reason.
-Every caller was a package-private test.
 
 Two rules survive that. First, when the ratchet and "This is a published library" pull
 in opposite directions, the published-library rule wins — the ratchet never gets to
@@ -307,9 +243,7 @@ oracle either way, and when the oracle contradicts the code, *say so in the test
 than dressing the current behaviour up as intended. The byte-array ownership review is
 now settled by the owner: `createDiscriminator(byte[])` and `PublicKey.createPubKey(byte[])`
 retain the input; callers that will reuse or mutate it must pass a defensive copy.
-The ranged discriminator factories still copy. `DiscriminatorTests` pins those ownership
-boundaries, and `PublicKeyTest` records the stale-cache consequence of mutating borrowed
-key bytes. These are documented contracts, not pending owner fixes.
+These are documented contracts, not pending owner fixes.
 
 ## Verifying your own work
 
@@ -322,7 +256,7 @@ The failure modes here are ones that look like success:
   test count.
 - **Read the API before asserting against it.** Most wrong assertions in practice
   are a guessed accessor or overload; the record header or interface block answers
-  it in one read. `CONVENTIONS.md` lists the ones that have already caught people.
+  it in one read.
 - When a test you believe in will not go green, **suspect the code before you soften
   the assertion**. Every defect found in this repo's hardening passes surfaced that
   way, not from a mutant kill.
@@ -342,38 +276,28 @@ The failure modes here are ones that look like success:
   whether the *same* coordinate errors again. Re-run once, history-free, without waiting
   for a quiet machine, unless the refusal says the run was already the plugin's own
   repeat; then read both attempts' logs (the first under
-  `build/reports/pitest-rerun/<suite>/`) before any retry. Worked example,
-  2026-08-04: certification failed on `pitestWsVerify` with `RUN_ERROR x2` at
-  `SubConfirmation$Builder.create` and `SubConfirmation.parse`, both
-  `NullReturnValsMutator`. Here the quiet re-run scored both `KILLED` with zero
-  `RUN_ERROR`s — an observation consistent with transient aggregate contention, not
-  proof that load was the cause. Recurrence at a coordinate localizes a repeatable
-  observation without naming its cause either: were they to repeat, the next step is
+  `build/reports/pitest-rerun/<suite>/`) before any retry. Recurrence at a coordinate
+  localizes a repeatable observation without naming its cause: the next step is
   the scoped/isolated comparison in sava-build's `HARDENING.md` ("Invalid execution
   outcomes are not mutation results"), not a verdict.
 
 ## Keeping this file honest
 
-The mutation suite list above is checked by the build: `:sava-core:docsInSync` and
-`:sava-rpc:docsInSync` fail when a registered suite is not named here, and both are
-wired into `check` (so CI enforces them) as well as `qualityGate`. The task is
+The mutation suite list above is checked by the build. The task is
 defined once by the `sava.docs-in-sync` convention plugin in `gradle/plugins`
 (repo-local plugins, included from `settings.gradle.kts`). Prefer that pattern
 over prose reminders for anything else derivable from the build.
 
-The quality-gate block is not checked from the other direction any more. sava-build
-21.5.37 dropped the `agentsTemplateInSync` gate from `check`, deleted
-`hardeningAgentTemplateDiff`, and made the `hardening-template` digest marker inert, so
-this file carries no marker. The block is still the installed plugin's printed
-template, re-taken by hand: when `./gradlew -q :sava-core:hardeningAgentTemplate` prints
+The quality-gate block is not checked from the other direction any more. The block is
+still the installed plugin's printed template, re-taken by hand: when
+`./gradlew -q :sava-core:hardeningAgentTemplate` prints
 something other than the block above, replace the block with what it prints and
 **act on** each changed bullet — a new template requirement may mean new code, not
 just new prose. Print the template the *installed* plugin carries rather than
 copying a possibly newer block out of sava-build's moving `main`.
 
-**This repo pins a published sava-build release.** The three pins — both ids in the root
-`settings.gradle.kts` and the one in `jmh/build.gradle.kts` — read `21.8.12`, adopted on
-2026-12-06; `HARDENING_NOTES.md` records the resolved jar's SHA-256 and attestation. **The
+**This repo pins a published sava-build release.** The three pins are both ids in the root
+`settings.gradle.kts` and the one in `jmh/build.gradle.kts`. **The
 pins must move together**; a settings-only bump has silently missed the jmh pin more than
 once. `jmh/build.gradle.kts` also declares the JMH Gradle plugin,
 `id("me.champeau.jmh") ... apply false`, which is not a sava-build pin: it is held at
@@ -384,30 +308,39 @@ holds a second declaration that is not a sava-build pin, the dependency-analysis
 loaded only under `-PdependencyAudit`. It names no version: since 21.8.11 sava-build's
 published module constrains the plugin, so its version moves with the pins, and the policy
 takes a newer chain in the adoption commit, from a run with the property set, the only kind
-that resolves it. This combination resolves from the ordinary published repository;
-`-PsavaBuildLocalRepo` is needed only while evaluating an unpublished candidate. The
-sequence for the next bump is: move all three pins, run
-`:sava-core:savaBuildIdentity` and confirm the resolved coordinates and SHA-256, run
-`:sava-core:hardeningAgentTemplate`, and replace the block above if it changed. A bump
-that changes the plugin's dependencies or its tool versions (PIT, ArcMutate, Jazzer) also
-needs the dependency verification policy updated: re-run the root build with
-`resolveVerificationTools`, the root audit run, and the `-p jmh` and `-p soak` builds, as
-`gradle/verification/README.md` shows; a bump that changes anything a suite's
-`<suite>-pitest-toolchain.tsv` binds (PIT, its JUnit plugin, the ordered tool artifacts,
-ArcMutate base, the selected certificate's identity and expiry) also owes each suite with
-a committed record a history-free review run and its `pitest<Suite>BaselineRebase`, as
-"Record provenance" above says. CI runs only the root `check`.
+that resolves it.
+
+The sequence for the next bump is:
+
+1. Move all three pins.
+2. Run `:sava-core:savaBuildIdentity` and confirm the resolved coordinates and SHA-256, then
+   verify the jar's attestation. Both results go in the adoption commit's message.
+
+   ```sh
+   gh attestation verify <jar> --repo sava-software/sava-build \
+     --signer-workflow sava-software/sava-build/.github/workflows/gradle_plugin_publish.yml \
+     --source-ref refs/tags/<version>
+   ```
+
+3. Run `:sava-core:hardeningAgentTemplate`, and replace the block above if it changed.
+4. A bump that changes the plugin's dependencies or its tool versions (PIT, ArcMutate,
+   Jazzer) also needs the dependency verification policy updated: re-run the root build
+   with `resolveVerificationTools`, the root audit run, and the `-p jmh` and `-p soak`
+   builds, as `gradle/verification/README.md` shows.
+5. A bump that changes anything a suite's `<suite>-pitest-toolchain.tsv` binds (PIT, its
+   JUnit plugin, the ordered tool artifacts, ArcMutate base, the selected certificate's
+   identity and expiry) also owes each suite with a committed record a history-free
+   review run and its `pitest<Suite>BaselineRebase`.
 
 Machine-specific context (local clone paths, environment notes) belongs in
 `AGENTS.local.md`, which is git-ignored. Keep this file portable.
 
 ## Where the detail lives
 
-- **`CONVENTIONS.md`** — API behaviours that are not guessable from a signature: how
-  absence is represented (five different ways), unsigned/sentinel handling, argument
-  order traps, wire-field vs accessor renames, and the existing test harnesses.
-- **`HARDENING_NOTES.md`** — per-suite scope decisions, deliberate exceptions, and
-  the per-package hardening history.
+- **`HARDENING_NOTES.md`** — deliberate exceptions and rules recorded per module, "What the
+  ratchet cannot see (sava's instance)" and the mutator-set trials and timeout budgets.
+  Per-suite scope decisions are the comments on each registration in the module's
+  `build.gradle.kts`.
 - **`AGAVE_SYNC.md`** — the Agave sync map: reference repositories, per-surface
   canonical sources, Alpenglow, known gaps, last-verified sync points, and the sync
   task checklist.

@@ -8,8 +8,8 @@ import java.util.List;
 
 /// One entry of a vote account's credit history, as `getVoteAccounts` returns it.
 ///
-/// Each field is a Solana `u64` carried as its raw bits in a `long` (CONVENTIONS.md, "Unsigned
-/// longs and sentinel zeros"): compare and print them unsigned. Agave's Alpenglow migration
+/// Each field is a Solana `u64` carried as its raw bits in a `long`:
+/// compare and print them unsigned. Agave's Alpenglow migration
 /// marker, `AG_MIGRATION_EPOCH_CREDIT` = `(Epoch::MAX, u64::MAX, u64::MAX)` in
 /// `agave:votor-messages/src/migration.rs`, therefore reads as three `-1L` and is kept in the
 /// history rather than dropped; the signed reader this replaced threw on it.

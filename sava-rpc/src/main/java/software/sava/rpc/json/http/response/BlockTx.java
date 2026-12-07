@@ -20,7 +20,8 @@ import static systems.comodal.jsoniter.JsonIterator.fieldEquals;
 /// pre/post lamport balances, pre/post token balances and, when requested, rewards. The members
 /// that mode omits read as the parser's absent values: a `null` [TxMeta#innerInstructions()],
 /// [TxMeta#logMessages()], [TxMeta#loadedAddresses()], [TxMeta#returnData()] and
-/// [TxMeta#costUnits()], and a zero [TxMeta#computeUnitsConsumed()].
+/// [TxMeta#costUnits()], and a zero [TxMeta#computeUnitsConsumed()]. In that mode
+/// [TxMeta#rewards()] is also `null` when the request's `rewards` is `false`.
 ///
 /// A block holding a transaction above the request's `maxSupportedTransactionVersion`, which
 /// both modes send, fails with [RpcCustomError.UnsupportedTransactionVersion].

@@ -43,10 +43,9 @@ Repo-relative paths below are prefixed with the repo name (e.g. `agave:rpc/src/r
 
 Related sava project: **idl-clients** (`git@github.com:sava-software/idl-clients.git`). Its
 `idl-clients-spl` module holds generated clients and account types for the SPL/native
-programs (token, token-2022, system, stake, compute-budget, associated-token,
-address-lookup-table, memo, stake-pool, precompiles) — including `Multisig` and
-instruction builders. Before adding "core" program functionality to this repo, check
-whether it already exists there; only sync it here if this repo already models it.
+programs — including `Multisig` and instruction builders. Before adding "core" program
+functionality to this repo, check whether it already exists there; only sync it here if this
+repo already models it.
 
 Agave's `sdk/` directory is a stub; most type definitions now live in the solana-sdk repo
 or SPL interface crates, with exact versions pinned in agave's root `Cargo.toml` (search
@@ -63,27 +62,9 @@ Java: `sava-core/src/main/java/software/sava/core/accounts/token/`
 - `extensions/TokenExtension.java` — sealed hierarchy covering every known on-chain
   extension type, with `UnknownTokenExtension` for the rest. Each
   concrete type's `ordinal()` returns its fixed wire ID, which **must match the Rust
-  `ExtensionType` ordinal**. The model is the `Set<TokenExtension>` on
-  `Token2022`/`Token2022Account`: users iterate it and switch on the sealed type;
-  `UnknownTokenExtension(type, data)` entries keep parsing alive across new SPL releases
-  and round-trip through `write`. `Token2022.parseExtensions` dispatches on the wire ID;
-  its private names table preserves the diagnostic names used before the enum and
-  `extensions()` compatibility maps were removed.
-- `extensions/*.java` — extension records have a static reader and a
-  `write(data, offset)`/`l()` pair. `ConfidentialTransferFeeConfig` and
-  `ConfidentialTransferFeeAmount` have fixed wire lengths of 129 and 64 bytes. Their
-  readers take an end bound to delimit the ciphertext; `Token2022.parseExtensions`
-  validates those fixed lengths before calling them. `TokenMetadata` is variable-length
-  and is read from a slice bounded by its declared TLV length.
-- `Token2022.java` — mint parsing: base `Mint` (82 bytes) + 83 bytes padding + 1 accountType
-  byte, then TLV entries (`u16 LE type`, `u16 LE length`, payload — both read unsigned).
-  The extension dispatch switch must cover every known wire ID; a zeroed type terminates parsing
-  (trailing re-allocated but uninitialized space) while retaining extensions already
-  parsed; an unrecognized type yields `UnknownTokenExtension`; an unknown extension whose
-  claimed length overshoots the data end throws `IndexOutOfBoundsException` like known
-  extensions do. See Token-2022 hardening below.
-- `Token2022Account.java` — token account parsing: base `TokenAccount` (165 bytes) + 1
-  accountType byte, then TLV entries.
+  `ExtensionType` ordinal**.
+- `Token2022.java`
+- `Token2022Account.java`
 
 Agave/SPL canonical sources:
 - `agave:account-decoder/src/parse_token_extension.rs` — the `parse_extension` match lists
@@ -105,44 +86,14 @@ Agave/SPL canonical sources:
   and reallocation paths size program-produced values to their exact canonical packed length.
   `TokenGroup`/`TokenGroupMember` come from `spl-token-group-interface`.
 
-Optional-pubkey semantics: Rust maps all-zero to `None`; the Java records keep the raw
-32-byte key. This is intentional: a parsed optional key is never `null`, and absence equals
-`PublicKey.NONE`.
-
 Tests: `sava-core/src/test/java/software/sava/core/accounts/token/extensions/`
-- `ExtensionRoundTripTests.java` — write→read round trips for all 29 types through
-  `Token2022`/`Token2022Account`, asserting `write(data, 0) == l()`; plus UTF-8 metadata and
-  trailing-padding behavior. **Add every new extension here.**
-- `ParseExtensionsTests.java` — real mainnet base64 fixtures (PYUSD mint, confidential token
-  account) plus malformed-input regressions (signed-length loop, corrupt metadata counts,
-  overshooting unknown lengths). Prefer adding real account fixtures when a new extension
+- `ExtensionRoundTripTests.java` — **Add every new extension here.**
+- `ParseExtensionsTests.java` — Prefer adding real account fixtures when a new extension
   ships on mainnet.
-- `ExtensionEdgeCaseTests.java` — the mutation-testing backstop: null/empty guards on every
-  reader, boolean-polarity round trips, per-field equals/hashCode variants for the five
-  hand-written-equality classes, enum-boundary ordinals, option-gated fields, dirty-buffer
-  writes, `TokenAccount` filters.
-- `SolanaUpstreamLayoutConformanceTests.java`, replayed in the owning Token-2022 suite by
-  `SolanaUpstreamToken2022ConformanceTests.java` — committed output from the locked Rust
-  generator under `src/test/solana/upstream-layout-vectors`: all 29 ordinals and exact
-  fixed sizes, short/long acceptance, the TokenMetadata TLV `u16` boundary, paired
-  forward/reverse ordered metadata, accepted trailing metadata bytes with canonical
-  repacking, strict UTF-8 rejection in every metadata string position, and all nine
-  `solana_zero_copy::Bool` fields with byte
-  `2` (every nonzero value is true). The same
-  generator packs and re-unpacks a complete Mint and Account, following Agave's
-  account-decoder test construction, with thirteen extension instances across the two
-  full wire images and non-default values in every valued extension. Gradle replays the
-  TSVs offline; Rust is only needed to regenerate or verify them.
 
-The 2026-08-13 direct pass also made the TLV declaration authoritative: a value may not
-borrow bytes from the next extension, fixed-size values must match their Rust size,
-and variable-length TokenMetadata follows Rust by accepting a complete Borsh value with
-trailing bytes inside that declaration, rejecting malformed UTF-8, and canonicalizing it
-when written. The trailing-byte rule mirrors the Rust reader; it is not a claim that the
-reviewed program construction paths produce non-canonical suffixes.
-Repeated nonzero extension types are rejected before known/unknown dispatch, and writers
-reject type/value lengths outside `u16` before touching the destination buffer. Parsed
-TokenMetadata retains the ordered, unique key/value pairs carried on the wire.
+Upstream Token-2022 vectors: committed output from the locked Rust generator under
+`sava-core/src/test/solana/upstream-layout-vectors`, replayed by
+`SolanaUpstreamToken2022ConformanceTests.java`.
 
 ## HTTP RPC API
 
@@ -182,7 +133,7 @@ The additive client support covers all RPC option/error changes found in that re
 | `getSignatureStatuses` | `commitment`, `minContextSlot` (`f46e7976fd`, #15091) | Map and list overloads; old calls still omit both and use processed. Minimum-only conveniences explicitly select processed. |
 | `getTransaction` | `minContextSlot` (same commit) | Optional `BigInteger` minimum, preserving null omission, literal zero and unsigned slot range; existing calls unchanged. |
 | `getLeaderSchedule` | `keyByVoteAccount` (`8fe3f1201a`, #13796) | New overloads select vote-account map keys; identity filtering still uses validator identity. |
-| RPC errors | `-32022 LeaderScheduleIdentityNotFound` (`983722f7d0`, #12197) | Typed error for an identity absent from an available schedule; the server message retains the identity. |
+| RPC errors | `-32022 LeaderScheduleIdentityNotFound` (`983722f7d0`, #12197); 4.3 returned an empty map for a missing identity and silently ignored `keyByVoteAccount` | Typed error for an identity absent from an available schedule; the server message retains the identity. |
 | `accountSubscribe`, `programSubscribe` | Honor `dataSlice` (`a0920ee835`, #15241) | `DataSlice` overloads, shared with the HTTP client, including keyed program subscriptions; empty slices canonicalize to offset zero to match server deduplication. Account `space` remains the full size. |
 
 Older nodes silently ignore the new options. In live probes, a `getSignatureStatuses`
@@ -226,10 +177,6 @@ The reward additions are compatible with 4.4 responses:
   (`f49146fb`). The latter already existed in the 7.0.0 crate used by Agave 4.4.1.
   They are not the enum's human-facing `Display` strings. Block rewards can include
   multiple entries for one stake address, and VAT debits retain negative lamports.
-- `Agave45RewardsTests` covers omitted/null/zero/positive block revenue, the new field's
-  full unsigned range, the retained constructor, all seven reward kinds, and distinct
-  inflation/block-revenue entries for one address. The inline responses are synthetic
-  fixtures derived from those pinned schemas, not live captures.
 
 Other review outcomes and owner decisions:
 
@@ -362,62 +309,25 @@ SPL Token response is inline. Tests: `TokenAccountStateFilterRpcRequestTests` an
 `TokenAccountStateFilterSubscriptionTests`, plus `FilterTests` and `ProgramAccountsRequestTests`.
 
 Tests: `sava-rpc/src/test/java/software/sava/rpc/json/http/client/`
-- `RoundTripRpcRequestTests.java` — one test per RPC method against a mock HTTP server,
-  asserting the exact request JSON and response parsing. **Add a test here for every new
-  method.**
-- `MinContextSlotRpcRequestTests.java`, `TokenAccountsRpcRequestTests.java`,
-  `BlockProductionRangeRpcRequestTests.java`, `ProgramAccountsSortRpcRequestTests.java`,
-  `BlockAccountsRpcRequestTests.java`, `TokenAccountStateFilterRpcRequestTests.java` — the
-  verbatim public-cluster exchanges of 2026-11-01 behind "Request options closed on 2026-11-01",
-  one class per option.
 - `ParseRpcResponseTests.java`, `ParseTXTests.java` — parse captured responses.
 - Golden fixtures: `sava-rpc/src/test/resources/rpc_response_data/*.json(.zip)` — real
   agave responses (getBlock, getProgramAccounts, getVoteAccounts, …). These detect response
   shape drift; refresh them from a live node when agave changes a shape.
 - `getProgramAccountsBase64Zstd.json` is a live-mainnet capture replayed end to end through
-  the public `ProgramAccountsRequest.Builder.encoding(base64_zstd)` selector, including
-  request JSON, envelope fields, bounded zstd decompression, and an independently verified
-  byte digest. Applications supply their preferred streaming implementation through
-  `zstdDecompressor`; sava has no runtime zstd dependency, and rejects `base64+zstd` when
-  no implementation was supplied. Tests use Aircompressor only as a fixture decoder.
+  the public `ProgramAccountsRequest.Builder.encoding(base64_zstd)` selector.
   Other account convenience methods deliberately continue to request base64; measured
   StakeHistory data saved only about 9% beyond HTTP gzip, which did not justify widening
   the public client interface.
-- `./gradlew :sava-rpc:pitestResponses` — PIT over the response package (sava-rpc has its
-  own `hardening {}` block). Baseline 2026-07-18: 524 mutations (down from 903 after the
-  deprecated-accessor removals), **98% detected, 1 without coverage**;
-  `response/ParseCustomErrorCodeTests` pins the `RpcCustomError` long-code range guards
-  with codes that alias real codes under `(int)` truncation (`code ± (1L << 32)`, both
-  overloads, both sides). Originally driven from 72%/143 by
-  `response/ParseResponseFieldTests` — synthetic
-  whitebox JSON per record asserting every field (the tests live inside the target
-  package, kept out of the mutation set via the suite's `excludedClasses`). Techniques
-  that matter here: a trailing decoy field of the same JSON type with a different value
-  kills always-match dispatch mutants; a leading unknown field kills stop-iteration
-  mutants; zero-value probes pin the `< 0` absent-sentinels; `assertSame` pins sentinel
-  identity. Each baseline key is argued by family or as debt (int-clamp boundaries,
-  unsigned reinterpret at zero, logging/capacity — reasons in
-  `sava-rpc/config/pitest/README.md`). Fixed 2026-07-17 after the first baseline:
-  `TxStatus.parse`'s nil-status dedup compared `whatIsNext()` against Java null instead of
-  `ValueType.NULL` and so never fired, and `TxSimulation.unitsConsumed` read an unguarded
-  `readInt` where `fee` skips non-numbers. Known parser quirk, pinned not changed:
-  `JsonUtil.parseEncodedData`'s single-element-array branch always throws (real providers
-  send `[data, encoding]` pairs). A JSON fuzz harness would add little at this
-  strength — revisit only if the parsers start accepting deeper provider-controlled
-  structures.
 
 ## WebSocket API
 
 Java: `sava-rpc/src/main/java/software/sava/rpc/json/http/ws/`
 - `SolanaRpcWebsocket.java` (interface), `SolanaJsonRpcWebsocket.java` (impl),
-  `Channel.java` — enum whose names derive the `<name>Subscribe`/`<name>Unsubscribe` method
-  strings: account, logs, program, root, signature, slot.
-- A generic `subscribe(...)` passthrough covers non-standard methods (e.g. Helius
-  `transactionSubscribe`).
+  `Channel.java`.
 
 Agave canonical source: `agave:rpc/src/rpc_pubsub.rs` — subscription registrations. Agave also
-serves `slotsUpdatesSubscribe` and `blockSubscribe`, which have no typed Java wrapper
-(reachable via the generic passthrough), and still registers `voteSubscribe`: every agave
+serves `slotsUpdatesSubscribe` and `blockSubscribe`, which have no typed Java wrapper (reachable
+via the generic `subscribe(...)` passthrough), and still registers `voteSubscribe`: every agave
 release through v4.5.0-alpha.2 (so the 4.3.x/4.4.x servers on the public clusters) refuses it
 with `-32601 Method not found` unless started with `--rpc-pubsub-enable-vote-subscription`, and
 `1513b7a5bb` (first in v4.5.0-alpha.3) drops that gate; wherever it is accepted under Alpenglow it
@@ -434,20 +344,14 @@ under it, which exist only on a TowerBFT cluster. Observed on public devnet 2026
 (solana-core 4.4.0-beta.1, feature set 3993424257): `["all",{"commitment":"confirmed"}]` was
 granted its subscription id about 57 ms after the request, notifications followed about 50 ms
 later in a burst from one slot, more arrived for the id in the few milliseconds after the
-`logsUnsubscribe` left, and its `true` answer came about 56 ms later. A late notification that
-arrives while the `logsUnsubscribe` is unanswered is not answered with a second frame at once:
-`sendUnSubscription` records the cancellation obligation behind the in-flight one and sends it
-once the first is acknowledged, after which agave refuses the duplicate id with `-32602` and the
-client settles it quietly (`-32602 Invalid subscription id.`, `rpc/src/rpc_pubsub.rs`). That is the
-existing cancellation discipline of the logs channel, not something the `all` filter adds; the
-signature channel drops a retired id's late notifications instead. A second devnet probe at 19:10Z
-the same day was granted the same subscription id (28179973) for the same params: agave's
+`logsUnsubscribe` left, and its `true` answer came about 56 ms later. A second devnet probe at
+19:10Z the same day was granted the same subscription id (28179973) for the same params: agave's
 `SubscriptionControl::subscribe` (`rpc/src/rpc_subscription_tracker.rs`) keys live subscriptions by
 their params, so every connection asking with identical params joins one server subscription, which
 is the mechanism behind `SolanaJsonRpcWebsocket`'s id-reusing-server handling and its reconnect
 tests, and behind the slice canonicalization in the `dataSlice` row of the 4.4 table above.
 `LiveDevnetLogsAllShapeTests` replays the first exchange verbatim with the second probe's late
-notifications and refusal spliced in; `LogsSubscribeAllTests` covers overloads, routing and replay.
+notifications and refusal spliced in.
 
 Batch messages and the message cap, measured against a local `solana-test-validator` from
 solana-cli 3.1.10 on 2026-11-05. The pubsub server caps an inbound message, and each of its
@@ -488,17 +392,9 @@ and of 400 in 16 messages, 298 delivered, 240 of them beyond the 100th (the rest
 the window). The same proxy drops a connection silent for 90 s or less with close code 1006 and no
 close frame, while a Ping every 10 s kept one alive for two minutes; sava's default Ping interval
 is 15 s and was not itself measured there.
-`SolanaRpcWebsocket.Builder#singleSubscribeBudget(int)` lets a caller declare that budget: while
-batching is on and not refused, a replay larger than the budget keeps batching where a lost
-connection's unanswered batch would otherwise have made the next connection send one request per
-message. It declares what the endpoint counts today and enforces nothing itself: a generic
-request still travels alone, and so does any registration made on its own. sava's opt-in
-`SolanaRpcWebsocket.Builder#subscribeBatchBytes(int)` rests on these: the setter refuses a cap
-above 4,096; only typed subscribes share an array, never a generic request's caller-supplied
-params; array elements are matched to requests by id, never by position; and an id-less -32700
-outside an array is attributed to the oldest batch still unanswered: batching stops on the
-instance at once, and the next pass re-sends that batch's requests one per message. That
-attribution holds only because answers come back in the order the messages arrived and because
+The attribution of an id-less -32700 outside an array to the oldest batch still unanswered
+(`SolanaRpcWebsocket.Builder#subscribeBatchBytes(int)`) holds only because answers come back in
+the order the messages arrived and because
 a -32700 answers a message the server could not read at all: jsonrpc-core writes it only where
 `read_request` fails, always with a null id, and agave's pubsub methods fail with other codes.
 Other answers can carry `"id":null` too (read, not measured), among them -32600 for an object
@@ -506,13 +402,7 @@ that is neither a call nor a notification and names no id (`Call::Invalid`, whos
 is null, in `core/src/types/request.rs`) and whatever answers a call sent with `"id":null`; none
 of them releases a batch, since the release is gated on -32700.
 
-Tests: `sava-rpc/src/test/java/software/sava/rpc/json/http/ws/SolanaJsonRpcWebsocketTests.java`
-and `SolanaRpcWebsocketTests.java` (subscription lifecycle and framing); `LogsSubscribeAllTests.java`
-and `LiveDevnetLogsAllShapeTests.java` (the `all` logs filter);
-`TokenAccountStateFilterSubscriptionTests.java` (the `tokenAccountState` filter on program
-subscriptions); `SubscribeBatchingTests.java`, `SubscribeBatchCapTests.java`,
-`BatchResponseDispatchTests.java` and `BatchRejectionFallbackTests.java` (subscribe batching:
-composition, the cap, array dispatch and the fallback).
+Tests: `sava-rpc/src/test/java/software/sava/rpc/json/http/ws/`
 
 ## Errors: TransactionError, InstructionError, RPC custom errors
 
@@ -528,28 +418,22 @@ Canonical sources:
   BigTable storage. New variants are appended to the Rust enums; JSON serialization uses the
   variant name (unit variants as strings, data variants as single-key objects).
 - Custom codes: `agave:rpc-client-api/src/custom_error.rs` — `JSON_RPC_SERVER_ERROR_*`
-  constants and the `RpcCustomError` → JSON conversion. In sync through `-32022` as of
-  2026-10.
+  constants and the `RpcCustomError` → JSON conversion.
 
 Tests: `client/ParseTransactionErrorTests.java`, `client/ParseCustomRpcErrorTests.java`.
 
 ## Response records and JSON parsing conventions
 
-Java: `sava-rpc/src/main/java/software/sava/rpc/json/http/response/` (~58 records).
-Parsing is hand-rolled with the `systems.comodal.json_iterator` library: each record has a
-static `parse(JsonIterator ji)` plus a `FieldBufferPredicate` switching on
-`fieldEquals(...)`. There is no code generation — adding a response field means editing the
-record components and its parser predicate by hand, then covering it via a fixture in
+Java: `sava-rpc/src/main/java/software/sava/rpc/json/http/response/`.
+There is no code generation — adding a response field means editing the
+record components and its parser by hand, then covering it via a fixture in
 `rpc_response_data/`.
 
 Enum mirrors in this package: `RewardType` (including `DeactivatedStake`, `VATDebit` and
 `BlockRevenueSharing`) maps to `solana-sdk:reward-info/src/lib.rs`; the confirmation status
 strings map to `agave:transaction-status-client-types/src/lib.rs`
-(`TransactionConfirmationStatus`, `UiTransactionEncoding`). Like `InflationReward`, `TxReward` stores the effective commission
-value and flags when that value came from the canonical `commissionBps` field. `getBlock`
-requests with `transactionDetails` of `full` or `accounts`, and all `getTransaction` requests,
-send `maxSupportedTransactionVersion: SolanaJsonRpcClient.MAX_SUPPORTED_TRANSACTION_VERSION`
-(currently `1`), matching this client's legacy/v0/v1 transaction model. The parameter is omitted
+(`TransactionConfirmationStatus`, `UiTransactionEncoding`).
+The `maxSupportedTransactionVersion` parameter is omitted
 for `none` and `signatures`, because agave's `ConfirmedBlock::encode_with_options` never
 version-checks those arms, while its `TransactionDetails::Accounts` arm does through
 `build_json_accounts`: on 2026-11-01 the same devnet block answered without the parameter with
@@ -574,9 +458,8 @@ units. Agave serializes the `transaction` object with `accountKeys` before `sign
 Raw JSON-RPC bodies captured 2026-08-24 from a `solana-test-validator` 4.2.1 (feature-set
 `565236538`, the same set mainnet 4.2.0 reported) with `enable_tx_v1` active and then inactive.
 These are historical observations; the raw captures remain in the committed Agave fixtures and
-offline RPC tests. The broader original live checks have been reduced to one optional local smoke check
-(`sava-rpc/src/test/solana/v1-live/README.md`): a large transaction is simulated, tightened in
-place, sent and read back. It does not recheck every observation below. The gate-off rows were
+offline RPC tests. Local smoke check: `sava-rpc/src/test/solana/v1-live/README.md`.
+The gate-off rows were
 captured once by hand; the local test-validator activates every gate at genesis.
 
 1. **Version ceiling.** `getTransaction` and full `getBlock` with `maxSupportedTransactionVersion`
@@ -638,8 +521,7 @@ charged `2 × 5000 + 5000`. Two differences from a private ledger, neither a v1 
 
 - **The named ceiling is context-dependent**, per the refinement in row 1 above. Measured on
   devnet block 492,653,301: ceiling omitted → `-32015` naming `0`; ceiling `0` → `-32015` naming
-  `1`; ceiling `1` → the block is served. The original live `versionCeiling` case therefore
-  accepted either `0` or `1` for the omitted-ceiling call alone.
+  `1`; ceiling `1` → the block is served.
 - **`loadedAccountsDataSize` is a per-ledger constant** — 142 bytes on devnet for the transfer
   that loads 149 on a fresh local ledger. Not a busy-cluster effect, and nothing to do with the
   recipient, which is a fresh key that exists on neither cluster and so loads nothing
@@ -656,37 +538,17 @@ charged `2 × 5000 + 5000`. Two differences from a private ledger, neither a v1 
 
 During that run, `api.devnet.solana.com` enforced a per-method rate limit (`Too many requests for
 a specific RPC call`) that the whole-class run tripped within seconds; the cases were run one at
-a time. The current smoke check is local-only and has no public-cluster funding support.
+a time.
 
 #### A v1 transaction sava did not write, devnet slot 495,643,187
 
-Everything above was observed on transactions sava itself built. On 2026-09-09 a **third party's**
-v1 transaction was captured from the same cluster and committed as
-`sava-rpc/src/test/resources/rpc_response_data/getBlock-v1-devnet-4.3.0-beta.3.json`, read by
-`RoundTripRpcRequestTests.getBlockWithDevnetV1Transaction`. It is a live `getBlock` body for
-finalized slot 495,643,187, trimmed from 20 transactions to three — the v1 entry (original index
-12), the legacy vote before it (11), and the block's only v0 entry (19) — each byte-verbatim, with
-no other member of the response touched.
+Committed as `sava-rpc/src/test/resources/rpc_response_data/getBlock-v1-devnet-4.3.0-beta.3.json`,
+read by `RoundTripRpcRequestTests.getBlockWithDevnetV1Transaction`.
 
-What that entry carries, none of which sava chose:
-
-- **3,723 bytes**, three times the legacy 1,232-byte packet limit, in a single Memo v3 instruction
-  whose 3,541-byte payload takes **no accounts at all**; the whole message names two addresses.
-- **`TransactionConfigMask` `0x0000000c`** — compute unit limit (1,400,000) and account data size
-  limit (1 MiB, not the 64 MiB `TxBuilder` reserves) set; the priority fee and heap bits absent, so
-  `priorityFeeLamports()` and `heapSize()` read 0 and the node charged the 5,000 lamport base fee
-  alone. The 1,242,354 units it consumed fit under the limit it declared.
-- Rebuilding the parsed skeleton with `createTransaction()` reproduces those 3,723 bytes exactly:
-  instruction headers, ConfigValues block and trailing signature included.
-
-The v0 entry in the same fixture cross-checks the legacy/v0 fee derivation against the cluster: a
-4,000 unit limit at 10,000 micro-lamports per unit is 40 lamports, and devnet charged 5,040. It also
+The v0 entry in the same fixture
 sits *after* the v1 in the block, the mirror of slot 492,653,301 above — the pair is what shows the
 version `-32015` names is the first entry the request could not serve, not the lowest or the highest
 version the block holds.
-
-A devnet reset reuses slot numbers, so the block this fixture came from is identified by its
-blockhash `D62XQpRbzMUxQMknTRonhir9nsn2PL1pmBbVod4sUbS7`, not by slot 495,643,187 alone.
 
 v1 traffic on devnet is still sparse — a scan of eight recent slots on 2026-09-09 found one v1
 transaction among 181 — so a capture is worth keeping rather than re-derived on demand.
@@ -710,91 +572,20 @@ transaction among 181 — so a capture is worth keeping rather than re-derived o
 | `zk/ElGamal.java` | ElGamal/Pedersen/AE byte-length constants used by confidential extensions | `solana-zk-sdk` `encryption::*` — crates.io only, pinned in `agave:Cargo.toml` (`solana-zk-sdk = "8.1.0"` at v4.5.0-rc.1), which takes these lengths from `solana-zk-sdk-pod` (`0.1.2`); agave's `zk-sdk/` was deleted in `a2ce908cfa` |
 | `accounts/PublicKey.java`, `accounts/PublicKeyBytes.java`, `accounts/AccountWithSeed.java`, `accounts/lookup/AccountIndexLookupTableEntry.java`, `accounts/lookup/AccountIndexLookupTableView.java` | PDA derivation (32-byte seeds; 16 total seeds including the bump, so canonical find accepts 15 caller seeds; bump search 255..1; `"ProgramDerivedAddress"` marker; off-curve check); system create-with-seed UTF-8 bytes, rejection of unpaired Java UTF-16 surrogates to preserve Rust `&str` semantics, and illegal-owner marker guard; the ASCII off-curve helper reserves one of the 32 seed bytes for its nonce and applies the same owner guard; natural order (`compareTo` of every `PublicKey` implementation, the lookup-table entry and view included): lexicographic over the 32 bytes as unsigned values | `solana-sdk:address/src/lib.rs` (`create_with_seed`, the `Ord` derived on `Address`); `address/src/syscalls.rs` (`create_program_address`) |
 | `crypto/ed25519/Ed25519Util.java` | ed25519 decompression verdict backing the PDA off-curve check, plus public-key derivation for `Signer` | TweetNaCl/curve25519-dalek `decompress` semantics per `solana-sdk:pubkey/` `is_on_curve` — see Ed25519 hardening below |
-| `borsh/Borsh.java`, `borsh/RustEnum.java` | borsh spec: u32-prefixed strings/vecs, 1-byte Option tags, enum discriminants — see Borsh hardening below | `borsh` crate spec as used by agave/SPL |
+| `borsh/Borsh.java`, `borsh/RustEnum.java` | borsh spec: u32-prefixed strings/vecs, 1-byte Option tags, enum discriminants | `borsh` crate spec as used by agave/SPL |
 | `programs/Discriminator.java` | 8-byte Anchor sighash, 4-byte native enum tags | Anchor framework convention (not agave) |
-
-Existing sava-core tests: `tx/TransactionSerializationTests.java`,
-`accounts/lookup/AddressLookupTableTests.java`, `accounts/PublicKeyTest.java`,
-`crypto/ed25519/Ed25519UtilTests.java`, `token/TokenStateRoundTripTests.java`,
-`borsh/BorshTests.java` (matrix families), `borsh/BorshCoreTests.java`,
-`borsh/BorshPrimitiveVectorTests.java`, `borsh/BorshReferenceVectorTests.java`,
-`borsh/RustEnumTests.java`, `encoding/CompactU16EncodingTest.java`, `encoding/Base58Tests.java`,
-`encoding/ByteUtilTests.java`, `encoding/JexTests.java`, plus the token extension tests above.
 
 ## Transaction hardening (sava-core `tx/`)
 
-Transaction wire parsing is the widest untrusted-input surface in the library (RPC
-responses, user-pasted base64). Malformed-input contract: **garbage in → `RuntimeException`
-out**. `TransactionSkeleton.deserializeSkeleton` and the parse methods walk raw offsets and
-may throw `IllegalArgumentException`, `ArrayIndexOutOfBoundsException`, or
-`NegativeArraySizeException` on hostile bytes; callers must not assume otherwise. Nothing
-guarantees a *typed* rejection — see the `CompactU16Encoding.decode` leniency gap below.
-
-- `./gradlew :sava-core:pitestTx` — PIT over the full `tx` and `accounts/lookup`
-  packages (widened 2026-07-18 from the skeleton/lookup allowlist; the lookup tables
-  were folded in 2026-07-16 — versioned skeleton parsing consumes tables, and they
-  parse the same untrusted account data). The builder/helper debt the widening
-  exposed was killed the same day (182 → 40 baseline keys) by
-  `AccountIndexLookupTableTests`, `TransactionByteHelpersTests`,
-  `TransactionFactoryTests`, and `TransactionRecordPlumbingTests`; the baseline in
-  `sava-core/config/pitest/tx-accepted.csv` holds triaged survivors only, their
-  reasons grouped by family in `sava-core/config/pitest/README.md`. New unkilled
-  mutants fail the build via `pitestTxVerify`; triage per `config/pitest/README.md`.
-- `./gradlew :sava-core:fuzzTxSkeleton -PmaxFuzzTime=<seconds>` — Jazzer over
-  `TransactionSkeletonFuzz`: tolerates any `RuntimeException` from deserialization and the
-  parsers, so what it hunts is what the contract forbids — hangs, memory exhaustion, and
-  any non-`RuntimeException` throwable — plus cross-method invariants that must hold
-  whenever a parse fully succeeds, including a differential check of
-  `AddressLookupTable.read` between its eager reverse-lookup and lazy overlay views
-  (the harness's class doc enumerates the invariants; the overlay differential found the
-  loop-bound bug pinned by `danglingBytesAreFloored`). Committed seeds live in
-  `src/test/resources/fuzz/txSkeleton` (real legacy + versioned/lookup-table transactions,
-  `alt_account`, a real mainnet lookup table, and the zero-signer regression pair that
-  `NoSignerHeaderTests` replays), wired via the plugin's `seedCorpus`
-  property; the writable corpus persists in `build/fuzz/txSkeleton-corpus`. Worst-case
-  allocation from a hostile header is bounded (~16MB, then AIOOBE) — verified under a
-  512MB heap, so a large fuzzer RSS is Jazzer's own sizing, not a per-input bomb.
-
-Tests: `TransactionSerializationTests` (round trips against real main-net transactions),
-`TransactionSkeletonParseTests` (each narrow parse accessor cross-checked against the broad
-`parseAccounts`/`parseInstructions` views), `InstructionBuildingTests` (account appends,
-`beginsWith` including slice bounds, instruction splicing, size limit),
-`TransactionSigningTests` (bulk and indexed signing cross-checked against one-by-one
-signing), and `LegacyMessageConformanceTests` (locked current Solana Rust legacy-message
-and signature vectors: role promotion, header counts, raw-u8 account indexes through 255,
-ShortU16 boundaries, and signer-slot matching). Its generator lives under
-`src/test/solana/legacy-message-vectors`; normal Gradle tests consume only the committed
-TSV. The fixture records the Kit v7.0.0 source functions reviewed at its release commit,
-but its executable byte/signature oracle is Rust. Prefer extending these over adding
-unprovenanced fixtures — the cross-method invariant is
-what catches offset bugs, and it has found two real ones: `serializedInstructionsLength`
-skipping the program-index byte, and `CompactU16Encoding.decode` sign-extending a
-three-byte length into a negative value that no bounds check ever caught (both fixed
-2026-07-16).
-
-The direct conformance pass on 2026-08-13 fixed three non-lookup-table defects: a lone
-`sign(Signer)` no longer signs the only slot without checking its public key;
-`sign(Collection)` now validates a complete, duplicate-free by-key assignment before
-mutating any signature; and every skeleton instruction accessor reads the program account
-index as the protocol's raw `u8` rather than CompactU16 (the old parser lost alignment for
-valid indexes 128..255). The follow-up review also bounds positional `sign(index, signer)`
-to the required-signature region, restores a cached JDK signer after any failed signing
-attempt, and makes every skeleton instruction view reject a program index outside the
-statically included keys instead of reading a fabricated key from later message bytes.
-Skeleton deserialization remains permissive for offline analysis, but conversion to a mutable
-`Transaction` now requires the serialized signature-slot count to match the message header's
-required-signature count and to use the one-byte prefix assumed by mutable signing; all three
-concrete creation paths enforce those boundaries before signing can overwrite message bytes.
-The locked Rust generator also records that current Solana
-`VersionedTransaction` decoding accepts 127 legacy/v0 signatures but rejects 128 because
-the high first byte is reserved for version discrimination. Sava deliberately retains its
+The locked Rust generator in `sava-core/src/test/solana/legacy-message-vectors` records that
+current Solana `VersionedTransaction` decoding accepts 127 legacy/v0 signatures but rejects 128
+because the high first byte is reserved for version discrimination. Sava deliberately retains its
 published permissive builder behavior at that boundary and for overflowing account/header
 counts: it emits narrowed bytes so callers can construct and analyze invalid transactions,
 leaving submission validation to the RPC. The array-based lookup is the exception: a lookup
 table holds at most 256 accounts, so `AccountIndexLookupTableEntry.lookupAccountIndexOrThrow`,
 which the `AccountIndexLookupTableEntry[]` overload of `Instruction.serialize` uses, rejects an
-index outside 0 to 255. No address-lookup-table selection rule or within-category account
-tie-break changed.
+index outside 0 to 255.
 
 ### Deliberate divergences: v1 compute budget values
 
@@ -816,16 +607,6 @@ deliberately. **These are intentional; do not "fix" them toward the canonical im
 | `TransactionSkeleton#prototypeTransaction` on a v1 source | carries `0` through verbatim | n/a | preservation, not construction — a rebuilt transaction must equal its source |
 | `Transaction#setPriorityFeeLamportsFromComputeUnitPrice` on v1 with an absent CU limit | prices against `1_400_000` | no counterpart; v1 fees are absolute lamports, never price × limit | pricing, not preservation — a fee of `0` for a transaction that cannot execute is useless, and `1_400_000` is what `TxBuilder` would have written |
 | an explicit legacy/v0 `SetComputeUnitLimit(0)`, when deriving a priority fee | treated as absent: falls back to the per-instruction default | taken verbatim as a 0-unit budget | same reason. A 0-unit budget cannot execute a single metered instruction, so deriving a fee against it is pointless; the useful reading of an explicit zero is "no limit stated". Note this affects fee *derivation* only — `computeUnitLimit()` still reports the 0 that is on the wire |
-
-The v1 skeleton enforces the equivalent boundary for the SIMD-0385 layout. Because a v1 message
-appends its signatures after the instruction payloads, the split is implied only by the serialized
-length, so `V1TransactionSkeleton` requires
-`instructionsOffset + serializedInstructionsLength() == data.length - numSignatures * 64` before a
-parsed message may become a mutable transaction; a truncated or padded payload stays readable but
-cannot be signed. The static `Transaction.sign(SequencedCollection, byte[])` v1 path likewise takes
-the required signature count from the header's `num_required_signatures` rather than from the
-caller's collection, and rejects a mismatch before mutating. v1 program-id indexes are bounds
-checked for every instruction, including ones a discriminator filter skips.
 
 ### v1 sanitization: rule → error mapping
 
@@ -851,8 +632,9 @@ been re-derived from there.
 Note the layering before reading the table: upstream `deserialize` enforces **only** the two config-mask
 rules; every population and index rule below lives in the separate `sanitize`/`validate` pass, which
 decoding never calls. Sava has no `sanitize` entry point at all — it splits the same rules by whether
-a violation still yields a faithful parse (see the paragraph above), so "sava accepts, reports via
-`exceeds*Limit()`" is the deliberate stance for population limits, not an unimplemented check.
+a violation still yields a faithful parse (see `V1TransactionSkeleton#deserialize`), so "sava
+accepts, reports via `exceeds*Limit()`" is the deliberate stance for population limits, not an
+unimplemented check.
 
 Rules are listed in `validate()` evaluation order, then the two deserialization-time rules.
 
@@ -891,171 +673,9 @@ Three further observations from that module worth carrying:
 - `BufferTooSmall`, `InvalidVersion`, `TrailingData`, `TransactionTooLarge`, `InvalidConfigMask` and
   `InvalidConfigValue` are declared in `MessageError` but unused in the current solana-sdk tree; they
   have no upstream rule to mirror. Sava's nearest equivalents are `V1Transaction.isV1`'s exact `0x81`
-  discriminator, the signature-block boundary check quoted above (which is what catches trailing or
-  truncated bytes), and `Transaction#exceedsSizeLimit()` against `MAX_SERIALIZED_LENGTH_V1 = 4096`.
-
-Rules 12 and 13 mark a boundary the builder draws that `strict` does not cross. `strict` decides
-whether a transaction would be acceptable to the network — the 64-account, 64-instruction,
-12-signature and 4096-byte limits are all gated on it, so a caller can switch it off to construct and
-analyze transactions the network would refuse. The wire format's own field widths are not limits of
-that kind. `NumInstructions` and `NumAddresses` are single bytes and an instruction header spends one
-byte on its account count and two on its data length, so a value past those ceilings cannot be
-encoded at all: writing it modulo its field leaves a header block that no longer describes its
-payload block, every later instruction offset moves, and the message cannot be read back. Over-limit
-bytes are the point of a relaxed builder; self-inconsistent bytes are not, so
-`TxBuilderImpl.createTransaction` enforces all four ceilings unconditionally. Under `strict` the
-4096-byte bound makes every one of them unreachable, which is why they only matter once it is off.
-
-## Token-2022 hardening (sava-core `accounts/token/`)
-
-The TLV walker and 29 extension readers parse untrusted account data fetched over RPC;
-same malformed-input contract as transactions: **garbage in → `RuntimeException` out**.
-Fuzzing this surface (2026-07-16) found and fixed three parsing defects, each pinned by a
-regression in `ParseExtensionsTests`:
-
-- the u16 TLV type/length were read *signed* — a negative length walked the cursor
-  backwards into an infinite loop, and a type ≥ `0x8000` crashed instead of reaching the
-  `UnknownTokenExtension` escape hatch; the `& 0xFFFF` masks in `parseExtensions` are
-  load-bearing.
-- `TokenMetadata.read` trusted the wire's additional-metadata count before proving that
-  even the pairs' two length prefixes fit. Counts exceeding that byte-derived upper bound,
-  including top-bit-set `u32` values that are negative as Java `int`s, now throw
-  `IllegalArgumentException` before the entry loop.
-- an unknown extension's length overshooting the data end throws
-  `IndexOutOfBoundsException` like known extensions do, instead of zero-padding a
-  fabricated tail.
-
-Verification tasks:
-
-- `./gradlew :sava-core:pitestToken2022` — PIT over `software.sava.core.accounts.token.*`
-  against the `software.sava.core.accounts.token.*` tests. History-free measurement
-  2026-08-13: 621 mutations, 601 killed, 0 without coverage; the 20 survivors are
-  classified equivalent (mostly
-  `31 * h + x` hashCode operator swaps only exact-hash assertions could kill; reasons
-  grouped in `sava-core/config/pitest/README.md`).
-- `./gradlew :sava-core:fuzzToken2022 -PmaxFuzzTime=<seconds>` — Jazzer over
-  `Token2022Fuzz` (its class doc has the details): whenever a parse fully succeeds,
-  re-serializing must consume exactly `l()` bytes and re-parse equal. Seeds in
-  `src/test/resources/fuzz/token2022` are the PYUSD mint and confidential token account
-  from `ParseExtensionsTests`; `maxLen = 2048`.
-
-## Borsh hardening (sava-core `borsh/`)
-
-`Borsh` and `RustEnum` deserialize untrusted account data in consumer projects' generated
-clients (a 2026-07-16 deprecation of the surface was reversed the next day — it is
-maintained). Same malformed-input contract as the other parsing surfaces: **garbage in →
-`RuntimeException` out**. Hardening (2026-07-17) fixed two defect classes, pinned by
-regressions:
-
-- every `read*Vector`/`readMultiDimension*` read its u32 length prefix as a signed int
-  and sized an allocation from it — a corrupt prefix forced up to multi-GB allocations
-  (`OutOfMemoryError` is not a `RuntimeException`). All 36 vector readers now validate
-  the length against the bytes actually present via the shared `readVectorLength`
-  (elements need at least their fixed width; strings and Borsh-typed elements at least
-  their minimum); negative lengths keep throwing `NegativeArraySizeException`.
-- `RustEnum.EnumInt128.l()` returned 129 and `EnumInt256.l()` 257 — bits, not bytes —
-  disagreeing with the 17/33 their `write` consumes, so any container sized by `l()`
-  disagreed with its own serialization. Fixed; `RustEnumTests` asserts `l() == write()`
-  for every variant shape.
-- Java's default UTF-8 conversion replaced malformed input bytes and unpaired UTF-16
-  surrogates. Borsh/Rust strings admit neither: all string readers now decode strictly,
-  and `getBytes`, `len`, and writers reject unpaired surrogates instead of serializing
-  `?`. The nested string-vector reader also advances by bytes consumed from the wire,
-  rather than re-encoding parsed strings to reconstruct its cursor.
-
-Verification tasks:
-
-- `./gradlew :sava-core:pitestBorsh` — PIT over the whole `borsh` package (a package
-  wildcard with test-source exclusions). Baseline
-  2026-07-17: 1070 mutations, **100% killed, 0 without coverage** — hold this bar;
-  `BorshTests` covers the matrix families, `BorshCoreTests` the string/byte primitives,
-  `BorshPrimitiveVectorTests`/`BorshReferenceVectorTests` the 1-D families, checked
-  writers, Optionals, and length bounds, `RustEnumTests` every enum variant. Writers are
-  exercised at non-zero offsets into dirty buffers — offset-arithmetic and
-  dropped-write mutants are invisible at offset 0 into zeroed arrays.
-- `./gradlew :sava-core:fuzzBorsh -PmaxFuzzTime=<seconds>` — Jazzer over `BorshFuzz`:
-  every read family over every input; a successful read must re-serialize into exactly
-  the promised `len*` bytes and re-read equal. The format is shallow (u32 length
-  prefix + elements), so valid prefixes are reachable from scratch; the committed
-  seeds are its regression corpus, the landing place for findings, replayed by `check`.
-
-## Encoding hardening (sava-core `encoding/`)
-
-`Base58`, `ByteUtil`, `CompactU16Encoding`, and `Jex` back money-critical byte handling
-(addresses, transaction ids, wire lengths, fixed-width fields). Their tests follow a
-differential-oracle convention — round-trip tests alone cannot catch a bug shared by an
-encoder/decoder pair, so each suite checks against an independent reference. Keep the
-convention when extending them:
-
-- `Base58Tests` — cross-validated against an in-test `BigInteger` reference codec, Bitcoin
-  Core's `base58_encode_decode.json` vectors, and known Solana program addresses (hex ↔
-  base58). Includes adversarial 31/33-byte values that pin the exact-fit length check —
-  base58 has no checksum, so that throw is the only guard against a corrupted address
-  decoding to a different valid destination.
-- `JexTests` — every entry-point family cross-validated against `java.util.HexFormat`.
-- `CompactU16EncodingTest` — exhaustive sweep of every value through every entry point,
-  plus the canonical byte vectors from `solana-sdk:short-vec/src/lib.rs`
-  (`test_short_vec_encode_len` and the good-value half of `test_deserialize`; their union is
-  exactly the ten vectors in `testAgaveVectors`).
-- Decode-into tests use dirty (non-zero) output buffers so dropped writes are observable.
-- Randomized tests seed a `Random` from `SecureRandom` and embed the seed in failure
-  messages; replay a failure by pinning the seed.
-
-Verification tasks (not part of `test`; `AGENTS.md` says when each is owed). Both are
-provided by the shared `software.sava.build.feature.hardening` convention plugin
-(sava-build repo) and configured via the `hardening {}` block in
-`sava-core/build.gradle.kts`:
-
-- `./gradlew :sava-core:pitestEncoding` — PIT mutation testing of the four classes against
-  their tests; report in `sava-core/build/reports/pitest/encoding`. Baseline (2026-07-16,
-  Java 25 bytecode): 1064 mutations, 98% detected (that figure counted timed-out mutants
-  as detected; today a timeout is audited on its own and never counts as a kill), 0
-  without coverage; the survivors (20 baseline
-  keys as of 2026-07-18) are individually verified equivalent, reasons grouped in
-  `sava-core/config/pitest/README.md`. Any new survivor must be either killed with a
-  test or classified equivalent with a reason.
-- `./gradlew :sava-core:fuzzBase58 -PmaxFuzzTime=<seconds>` — Jazzer coverage-guided
-  fuzzing of `Base58Fuzz`, a differential harness: every decode variant (String, char[],
-  ASCII byte[], the decode-into forms against dirty buffers) and every encode variant
-  (slice, mutableEncode, the begin/continue split at a fuzzer-chosen point) must agree
-  with the String reference path, plus canonicality and rejection invariants. Input length
-  is capped (`maxLen = 256` — the codec is O(n²) and all interesting boundaries are
-  small); the corpus persists in `sava-core/build/fuzz/base58-corpus`, so runs accumulate.
-
-Adding a fuzz target: give it a class with `public static void fuzzerTestOneInput(byte[])`
-and no Jazzer imports (so it compiles with the regular test sources), and register it in
-the `hardening { fuzz.register("<name>") { ... } }` block with `targetClass`, an optional
-`maxLen`, and a `seedCorpus` directory of committed seed inputs
-(`layout.projectDirectory.dir("src/test/resources/fuzz/<name>")`, one file per input).
-Every target gets a corpus, whatever its input format. For a structured format it is the
-*bootstrap* — leaving such a target seedless is the single most common reason a fuzzer
-plateaus at low coverage — and for every format it is the *regression* corpus: where a
-finding's committed seed lands, replayed inside `check` (and as a killer under PIT) by the
-`<Harness>SeedReplayTest` the plugin generates for it. Where neither job applies, record
-that with `declineSeedCorpus("<reason>")` instead. Say what each seed pins in the module's
-`src/test/resources/fuzz/README.md`, next to the corpus directories and never inside one,
-where it would be fed to the harness as a seed. The plugin passes `seedCorpus` to libFuzzer
-as a trailing read-only corpus: replayed every run, but only newly interesting inputs are
-written back to the writable `build/fuzz/<name>-corpus`. `fuzzAll` derives its task list
-from the registrations, so the new target joins the release campaign by itself. Listing
-it in `FUZZ_TARGETS` in `.github/workflows/fuzz.yml` is optional and only adds it to that
-manual-dispatch exploration run; a listed target in a module the workflow's "Upload
-findings" step does not already cover also needs that module's `crash-*`, `oom-*`,
-`timeout-*` and `build/fuzz/` paths there.
-
-Tooling notes (also explained by comments in the hardening plugin): the plugin recompiles
-the main and test sources into one plain, module-info-free classpath root per tool —
-`compileForPitest` at `hardening.mutationBytecodeRelease` into `build/mutation-classes`
-and `compileForFuzz` at `hardening.bytecodeRelease` into `build/fuzz-classes`, both
-defaulting to 25. Current PIT and Jazzer read Java 25 class files; the per-tool releases
-exist to be lowered the next time either tool's bundled ASM lags a new class-file version
-(when a tool silently loses instrumentation, Jazzer's symptom is flat `cov:` with "no
-interesting inputs"). Tool versions default from sava-build's `gradle/libs.versions.toml`
-so Dependabot keeps them current. PIT silently discards classpath roots whose path
-contains the string "pitest"; do not rename `mutation-classes` to anything containing it.
-When test classes live inside a targeted package glob, list them in the suite's
-`excludedClasses` — PIT otherwise mutates the tests themselves, and assertion-removal
-mutants in tests survive and corrupt the score.
+  discriminator, the signature-block boundary check in `V1TransactionSkeleton#signaturesOffset`
+  (which is what catches trailing or truncated bytes), and `Transaction#exceedsSizeLimit()` against
+  `MAX_SERIALIZED_LENGTH_V1 = 4096`.
 
 ## Ed25519 hardening (sava-core `crypto/ed25519/`)
 
@@ -1150,15 +770,9 @@ What activation changed for this library, on every public cluster:
   `18446744073709551615` values and stays in the answer while it sits inside the RPC's
   credit window (`MAX_RPC_VOTE_ACCOUNT_INFO_EPOCH_CREDITS_HISTORY` = 5 entries,
   `agave:rpc-client-types/src/request.rs`, applied in `agave:rpc/src/rpc.rs`), one of which
-  the marker itself occupies. `EpochCredits.parse` read each field with the signed
-  `readLong`, which threw `value is too large for long` on any answer carrying it: every
-  unfiltered `getVoteAccounts` call for as long as the marker sits inside the window. Since
-  2026-09-24 (sava-rpc 25.11.2) the three fields are the `u64` bits in a `long` (CONVENTIONS.md,
-  "Unsigned longs and sentinel zeros"), read without allocating: the marker reads as three `-1L`
-  and is kept in the history rather than dropped; signed values, quoted bare digits and the
-  no-leading-zero rule parse as before; whitespace inside the quotes, which the old reader
-  tolerated and no node writes, is rejected; a value past `u64` or below `-2^63` is a
-  `JsonException` naming the field (`EpochCreditsTests`, `ValidatorInfoRpcRequestTests`).
+  the marker itself occupies. Below sava-rpc 25.11.2, `EpochCredits.parse` read each field
+  with the signed `readLong`, which threw `value is too large for long` on any answer carrying
+  it: every unfiltered `getVoteAccounts` call for as long as the marker sits inside the window.
   Mainnet, probed 2026-10-24 in epoch 1066: 658 of 664 current vote accounts carried the marker
   in the window `[1064, marker, 1064, 1065, 1066]`, and the published sava-rpc 25.12.0 parsed the
   live payload (664 current, 14 delinquent). Those windows clear at each account's epoch-1068
@@ -1182,8 +796,8 @@ What activation changed for this library, on every public cluster:
   unit; a sum, difference or comparison across the switch, or a map keyed by epoch, is not. The
   stake program's `credits_observed` inherits the unit, since it tracks the vote account's
   latest credits (`agave:runtime/src/inflation_rewards/points.rs`), and is documented at
-  `StakeAccount.creditsObserved` in idl-clients-spl. `EpochCredits`, `VoteAccount` and
-  CONVENTIONS.md carry the consumer-facing version.
+  `StakeAccount.creditsObserved` in idl-clients-spl. `EpochCredits` and `VoteAccount` carry the
+  consumer-facing version.
 - **`lastVote` and `rootSlot` stay current.** For every validator in a block's reward
   certificate (`RewardState::update_votes`, at the reward slot) and every signer of a
   finalization certificate a block carries (`FinalCertState::update_account`), `vote_reward.rs`
@@ -1208,9 +822,7 @@ What activation changed for this library, on every public cluster:
   (`CommitmentType::Notarize` → `set_slot`; a non-voting RPC node makes the same decision
   without sending a vote). The Foundation guide says `confirmed` and `finalized` "describe the
   same state", that `processed` is unchanged, and that `confirmed` "is removed in a later
-  release" with new code to read `finalized`; agave itself has not deprecated the level. The
-  sava-rpc client and websocket builders default to `FINALIZED` since 2026-10-24 (`Commitment`
-  has the consumer-facing wording).
+  release" with new code to read `finalized`; agave itself has not deprecated the level.
 - **`getSignatureStatuses`.** `confirmations` is `get_confirmation_count(slot).or(Some(0))`
   until the slot is rooted and `null` after (`agave:rpc/src/rpc.rs`), and the per-block lockout
   map it reads is never filled under Alpenglow, so the value is 0 until finalized and then
@@ -1238,9 +850,7 @@ What activation changed for this library, on every public cluster:
   highest finalized slot; `ca21544655` stops binding and advertising the UDP TPU vote socket. 4.3.x and 4.4.x RPC
   servers still send `tpuVote` (3,345 of 3,922 mainnet nodes on 2026-10-24), while `tpu` and
   `tpuForwards` have been `null` from every agave ≥ 4.0 server (`tpu: None`,
-  `tpu_forwards: None` in `agave:rpc/src/rpc.rs`); sava deprecated all three `ClusterNode`
-  accessors for removal on 2026-10-24. sava never exposed `allWithVotes` or wrapped
-  `voteSubscribe`.
+  `tpu_forwards: None` in `agave:rpc/src/rpc.rs`).
 - `getAgGenesisCert` (`agave:rpc/src/rpc.rs`, shipped in agave 4.2.0) returns the finalized
   bank's genesis certificate — the ≥ 82 % genesis-vote aggregate that names Alpenglow's genesis
   block (SIMD-0384): `{block: {slot, blockId}, signature: {bitmap, signature}}`
@@ -1303,6 +913,8 @@ SIMD files in the solana-improvement-documents repo.
   take `serializedInstructionLength` size the buffer from the caller's number.
 - HTTP RPC: `getAgGenesisCert` and `getVatActiveSetRankMap` (`getRankMap` in the 4.5 alphas) not
   implemented (deliberate — see Alpenglow above); `getBlockCommitment` removed in 25.13.0 because Alpenglow nodes answer it with no data.
+- JSON numbers: many response parsers read a `u64` member with the signed `readLong`,
+  `AccountInfo` lamports among them, and so accept only the signed wire range.
 - WebSocket: typed wrappers for `slotsUpdatesSubscribe`, `blockSubscribe`, and
   `voteSubscribe` are deliberately omitted — public RPC infrastructure does not support
   those subscriptions, and `voteSubscribe` is dead under Alpenglow (refused by default through
@@ -1320,20 +932,9 @@ SIMD files in the solana-improvement-documents repo.
   longer references the old program, and upstream registers it with only a test-only
   migration config. `incinerator` is *not* among them: it is an sdk id, never a reserved
   account key, so there is nothing to omit.
-- Sysvar decoders: Clock and EpochRewards are public; Rent, EpochSchedule, StakeHistory,
-  SlotHashes, LastRestartSlot are package-private (make public on demand). SlotHistory
-  (131KB bit-vector) is not modeled. Fixture-backed tests in
-  `sava-core/src/test/java/software/sava/core/accounts/sysvar/SysvarTests.java`.
+- Sysvar decoders: some are package-private (make public on demand). SlotHistory
+  (131KB bit-vector) is not modeled.
 - Multisig is not modeled here (generated type lives in idl-clients-spl).
-- Live parser drift check: `DRIFT_CHECK=true ./gradlew :sava-rpc:test --tests
-  '*LiveMainNetDriftCheck'` exercises the production parsers against current main-net
-  responses; rate-limited methods are skipped and reported.
-- Local transaction v1 smoke check: `SAVA_V1_LIVE=true ./gradlew :sava-rpc:test --tests
-  '*LiveV1ValidatorCheck.basicV1Transfer' --rerun` simulates a large v1 transaction,
-  tightens its resource limits in place, sends it and checks the confirmed bytes, config and fee
-  through `getTransaction` and `getBlock`. It requires a local 4.2.1+ test-validator with v1 active
-  and a faucet (`SAVA_V1_RPC_URL`, default `http://127.0.0.1:8899`, loopback endpoints only).
-  `sava-rpc/src/test/solana/v1-live/README.md` documents manual startup with a disposable ledger.
 - Compute-budget instruction builders live outside sava-core; constants reference
   `agave:compute-budget/src/compute_budget_limits.rs` and
   `solana-sdk:compute-budget-interface/` (watch SIMD-0268 default changes).
@@ -1400,23 +1001,6 @@ completes.**
 | agave-sdk | `40c3c05` (`agave-transaction-view@v10.1.0`) | 2026-12-04 | `transaction-view/`: its parse and sanitize rules for legacy, v0 and v1 against what `tx/` serializes, and against agave 4.4.2's decode path. The rules 4.4.2 lacked that a caller of sava can reach: trailing bytes and, for `getFeeForMessage`, the bound on a legacy or v0 message's signed size. |
 | transaction-v1-examples | `d6f0fa4` | 2026-12-04 | `transaction-v1/ts/kit/src/estimate.ts` only: the file moved there unchanged and still does what this guide cites it for. |
 
-Example diff commands, scoped to the watched paths:
-
-```shell
-git -C <agave-clone> diff e9a538e726..HEAD -- \
-  account-decoder/src/parse_token_extension.rs \
-  account-decoder-client-types/src/token.rs \
-  account-decoder/src/parse_sysvar.rs \
-  rpc/src/rpc.rs rpc/src/rpc_pubsub.rs \
-  rpc-client-types/src/config.rs rpc-client-types/src/response.rs \
-  rpc-client-api/src/custom_error.rs \
-  reserved-account-keys/src/lib.rs \
-  transaction-status-client-types/src/lib.rs
-
-git -C <solana-sdk-clone> diff 4fb3a9a3..HEAD -- \
-  transaction-error/ instruction-error/ sdk-ids/
-```
-
 ## Sync task checklist
 
 1. Locate (ask the user) or clone the reference repo(s) the task needs — see Reference
@@ -1445,5 +1029,5 @@ git -C <solana-sdk-clone> diff 4fb3a9a3..HEAD -- \
    `UpstreamErrorVariantsConformanceTests` name any variant the Java side lacks. Exact
    pins stay green after upstream adds a variant until someone bumps them, so the fixture
    is the regression gate and this step is the discovery.
-7. Run `./gradlew :sava-core:test :sava-rpc:test` (integration tests via `integ.sh`).
+7. Run `./gradlew :sava-core:test :sava-rpc:test`.
 8. `AGENTS.md` ("Quality gate & mutation ratchet") says which mutation runs the work owes.

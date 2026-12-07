@@ -667,7 +667,7 @@ final class PublicKeyTest {
   }
 
   /// `copyByteArray` returns the key's bytes in a new array on every call, so modifying the
-  /// result never changes the key (`CONVENTIONS.md`, byte-array ownership).
+  /// result never changes the key.
   @Test
   void copyByteArrayReturnsAFreshIndependentCopy() {
     final byte[] bytes = HexFormat.of().parseHex(RFC8032_PUBLIC_KEY);

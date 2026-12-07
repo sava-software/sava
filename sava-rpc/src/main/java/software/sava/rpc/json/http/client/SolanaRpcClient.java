@@ -1514,6 +1514,8 @@ public interface SolanaRpcClient {
     return getSignatureStatuses(PROCESSED, signatures, searchTransactionHistory, minContextSlot);
   }
 
+  /// Unknown signatures map to a nil [TxStatus]; see
+  /// [#getSignatureStatuses(SequencedCollection, boolean)].
   default CompletableFuture<Map<String, TxStatus>> getSignatureStatuses(final Commitment commitment,
                                                                         final SequencedCollection<String> signatures,
                                                                         final boolean searchTransactionHistory) {

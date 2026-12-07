@@ -362,6 +362,12 @@ public interface SolanaRpcWebsocket extends AutoCloseable {
   /// agave's `tokenAccountState` filter as
   /// [#subscribeToTokenAccount(Commitment,PublicKey,PublicKey,PublicKey,Consumer)] describes, and
   /// keyed by the program and the commitment the same way.
+  ///
+  /// The singular [#subscribeToTokenAccount(Commitment,PublicKey,PublicKey,Consumer)] has this
+  /// parameter list with a mint where this takes the program, so a slip between the two compiles,
+  /// as does one between [#subscribeToTokenAccount(PublicKey,PublicKey,Consumer)] and
+  /// [#subscribeToTokenAccounts(PublicKey,PublicKey,Consumer)] at the default commitment; the HTTP
+  /// client's `getTokenAccountsForProgramByOwner` names the owner before the program.
   boolean subscribeToTokenAccounts(final Commitment commitment,
                                    final PublicKey tokenProgram,
                                    final PublicKey ownerAddress,

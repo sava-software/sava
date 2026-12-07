@@ -73,7 +73,7 @@ import static org.junit.jupiter.api.Assertions.*;
 ///
 /// A zeroable-option authority is where the two decoders deliberately differ in shape:
 /// jsonParsed prints `null`, this library decodes the 32 zero bytes that are actually there
-/// as [PublicKey#NONE] (`CONVENTIONS.md`). That correspondence is asserted rather than
+/// as [PublicKey#NONE] (`TokenExtension`'s class doc). That correspondence is asserted rather than
 /// skipped — treating an unset authority as a real key is exactly the mistake the convention
 /// exists to prevent.
 final class Token2022MainnetConformanceTests {

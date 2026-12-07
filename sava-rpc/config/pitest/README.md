@@ -11,8 +11,7 @@ survivor, determinism requirements, targeting rules — lives in sava-build's
 
 This file holds the arguments in force, one section per suite, and the debt
 deliberately left. What a run counted, added, pruned or killed is that run's output
-and git's history; `HARDENING_NOTES.md` holds per-suite scope decisions and selected
-per-package history, not every triage record.
+and git's history.
 
 - **The build reads this file.** Verify and Debt warn when a family label on a
   baseline row has no literal `# <label>` mention here (`# untriaged` is exempt).
@@ -95,7 +94,7 @@ live families; the `JsonUtil.parseEncodedData` pending-prune rows are debt (see
   which exists so that no unreadable id can cost the caller the error object.
   - Property: an id the reader cannot carry reads as empty and never displaces the
     error.
-  - Oracle: the reader's own contract (its javadoc and `CONVENTIONS.md`), pinned by
+  - Oracle: the reader's own contract (its javadoc), pinned by
     `JsonRpcExceptionTests.theEnvelopeReaderCarriesOnlyWhatSavaMints` and the HTTP and
     websocket envelope tests.
   - Reason: (1) `skipUntil("id") == null` forced false: a missing `id` then runs

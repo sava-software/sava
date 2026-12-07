@@ -170,3 +170,26 @@ lookup-table account, and the inputs of the one finding closed so far:
   every parser that resolves a fee payer now refuses the header.
   `NoSignerHeaderTests` is the named regression test and asserts its inputs are
   these bytes.
+
+## Adding a fuzz target
+
+Give it a class with `public static void fuzzerTestOneInput(byte[])`
+and no Jazzer imports (so it compiles with the regular test sources), and register it in
+the `hardening { fuzz.register("<name>") { ... } }` block with `targetClass`, an optional
+`maxLen`, and a `seedCorpus` directory of committed seed inputs
+(`layout.projectDirectory.dir("src/test/resources/fuzz/<name>")`, one file per input).
+Every target gets a corpus, whatever its input format. For a structured format it is the
+*bootstrap* — leaving such a target seedless is the single most common reason a fuzzer
+plateaus at low coverage — and for every format it is the *regression* corpus: where a
+finding's committed seed lands, replayed inside `check` (and as a killer under PIT) by the
+`<Harness>SeedReplayTest` the plugin generates for it. Where neither job applies, record
+that with `declineSeedCorpus("<reason>")` instead. Say what each seed pins in the module's
+`src/test/resources/fuzz/README.md`, next to the corpus directories and never inside one,
+where it would be fed to the harness as a seed. The plugin passes `seedCorpus` to libFuzzer
+as a trailing read-only corpus: replayed every run, but only newly interesting inputs are
+written back to the writable `build/fuzz/<name>-corpus`. `fuzzAll` derives its task list
+from the registrations, so the new target joins the release campaign by itself. Listing
+it in `FUZZ_TARGETS` in `.github/workflows/fuzz.yml` is optional and only adds it to that
+manual-dispatch exploration run; a listed target in a module the workflow's "Upload
+findings" step does not already cover also needs that module's `crash-*`, `oom-*`,
+`timeout-*` and `build/fuzz/` paths there.

@@ -161,6 +161,7 @@ final class SubscribeOverloadTests {
       assertTrue(socket.sentText.getLast().contains("\"commitment\":\"finalized\""), socket.sentText.getLast());
       assertNotNull(onSub.get());
       assertEquals(KEY.toBase58(), onSub.get().key());
+      assertNull(onSub.get().publicKey());
     }
   }
 

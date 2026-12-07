@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Pins the `maxMessageLength` cap on websocket text-message reassembly — the
-/// close of the 2026-07-31 review finding (`HARDENING_NOTES.md`): `ensureCapacity`
+/// close of the 2026-07-31 review finding: `ensureCapacity`
 /// doubled the reassembly buffer without bound, so a server that never sent a
 /// final frame grew it until OOM. An excluded message is connection-fatal, not a
 /// parse failure: the partial message is dropped, the connection aborted, and the

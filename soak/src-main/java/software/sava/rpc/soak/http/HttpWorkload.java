@@ -1201,7 +1201,7 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
       case GET_ACCOUNT_INFO -> client.getAccountInfo((PublicKey) expectation);
       // `getAccounts`, not `getMultipleAccounts`: the two send a byte-identical request and differ
       // only in the parser, and only `getAccounts` keeps the result aligned with the keys, which
-      // is the alignment W3-A checks. See CONVENTIONS.md, "How absence is represented".
+      // is the alignment W3-A checks.
       case GET_MULTIPLE_ACCOUNTS -> client.getAccounts((List<PublicKey>) expectation);
       case GET_PROGRAM_ACCOUNTS -> client.getProgramAccounts((PublicKey) expectation);
       case GET_BLOCK -> client.getBlock((Long) expectation);
