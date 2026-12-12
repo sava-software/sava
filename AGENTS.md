@@ -14,6 +14,11 @@ suspected bug in json-iterator, report it to the user; do not add tests, harness
 fixes in that repo from a sava task. The same applies to `../sava-build`, which owns the
 convention plugins and `HARDENING.md`.
 
+User documentation is the hosted docs repository (`../docs`, sava.software:
+`libraries/core.mdx`, `libraries/rpc.mdx`, `utilities/vanity.mdx`). A change to public
+behaviour or API updates its page there in the same task, as a commit in that checkout;
+in-repo READMEs only link to it.
+
 To build against an unpublished sava-build change, publish sava-build to its local test
 repo and point this build at it — the property belongs in `~/.gradle/gradle.properties`
 or on the CLI, never in `settings.gradle.kts`:
@@ -33,8 +38,8 @@ gets no trust of its own, since CI never resolves that graph; a refusal there is
 the same flag on that run, never with a rule. **The publish
 is not automatic** — re-run it after every sava-build edit, or the build silently keeps the
 previously published jar. When done, drop the
-property and the flag and bump the pinned versions in `settings.gradle.kts` to the
-released sava-build.
+property and the flag and run the bump sequence in
+"Keeping this file honest".
 
 sava parses account and transaction data **client side**. Do not reach for the RPC
 `jsonParsed` encoding to avoid writing a parser — it gives up the typed layouts this
@@ -240,10 +245,7 @@ bullet says never to add a passing assertion that merely locks in a bug — and 
 published-library rule says to pin surprising behaviour with a test and report it. They
 agree on the analysis and differ only on who acts: state the property and its independent
 oracle either way, and when the oracle contradicts the code, *say so in the test* rather
-than dressing the current behaviour up as intended. The byte-array ownership review is
-now settled by the owner: `createDiscriminator(byte[])` and `PublicKey.createPubKey(byte[])`
-retain the input; callers that will reuse or mutate it must pass a defensive copy.
-These are documented contracts, not pending owner fixes.
+than dressing the current behaviour up as intended.
 
 ## Verifying your own work
 
@@ -262,24 +264,12 @@ The failure modes here are ones that look like success:
   way, not from a mutant kill.
 - **No failure is "unexplained" until the daemon log says so.** `~/.gradle/daemon/
   <version>/daemon-<pid>.out.log` keeps a failed build's full output even when the
-  shell discarded it. One-shot `MINION_DIED` / worker-`EOFException` failures are
-  transient — re-run once, unless the plugin says it already did; both diagnoses are in
-  the shared casebook. On macOS the plugin repeats one shape of minion death itself, once,
-  and says so; sava-build's `HARDENING.md` ("On macOS the plugin repeats one shape, once")
-  says which, and that a repeat that failed too means reading both attempts' logs first.
-- **A per-mutant `RUN_ERROR` is the same shape, and the plugin refuses the whole
-  report rather than certify around it.** **Before re-running, copy the attempt's
-  `pitest.stderr.log` (it sits beside the report) and write the coordinates down** — a
-  re-run replaces both. Read the log before the coordinate: where it says `Minion did not
-  start or died during analysis`, the row may name a mutant whose tests never ran, so the
-  coordinate says where PIT stood, not what failed. The comparison you need later is
-  whether the *same* coordinate errors again. Re-run once, history-free, without waiting
-  for a quiet machine, unless the refusal says the run was already the plugin's own
-  repeat; then read both attempts' logs (the first under
-  `build/reports/pitest-rerun/<suite>/`) before any retry. Recurrence at a coordinate
-  localizes a repeatable observation without naming its cause: the next step is
-  the scoped/isolated comparison in sava-build's `HARDENING.md` ("Invalid execution
-  outcomes are not mutation results"), not a verdict.
+  shell discarded it.
+- **`MINION_DIED`, worker `EOFException` and `RUN_ERROR` are not results.** Before any
+  re-run, copy the attempt's `pitest.stderr.log` (beside the report) and write the
+  coordinates down; then follow sava-build's `HARDENING.md`, "Invalid execution outcomes
+  are not mutation results" and "On macOS the plugin repeats one shape, once", at the
+  pinned tag.
 
 ## Keeping this file honest
 
