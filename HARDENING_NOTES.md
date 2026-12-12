@@ -132,12 +132,12 @@ from a downstream Rust adaptation's practice).
 
 ## Per-package hardening history
 
-The per-surface notes — what each package's fuzz corpus covers and which
-invariants are asserted where — live in sava-core's and sava-rpc's
-`src/test/resources/fuzz/README.md` and the harness class docs; the transaction and Ed25519
+The per-surface notes — which invariants each fuzz harness asserts — live in the harness
+class docs; the transaction and Ed25519
 notes that follow an upstream source live in `AGAVE_SYNC.md` ("Transaction hardening",
 "Ed25519 hardening"), alongside the canonical sources they mirror. The reasoning behind accepted
-mutants lives in each module's `config/pitest/README.md`.
+mutants lives in each module's `config/pitest/README.md`. No corpus README is kept here,
+though sava-build's HARDENING.md asks for one (owner decision, 2026-12-11).
 
 ## Mutator-set trials
 

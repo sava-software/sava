@@ -562,4 +562,21 @@ final class BorshPrimitiveVectorTests {
     assertThrows(NegativeArraySizeException.class, () -> Borsh.readlongVector(data, 0));
     assertThrows(NegativeArraySizeException.class, () -> Borsh.readMultiDimensionintVector(data, 0));
   }
+
+  @Test
+  void aZeroCountThatEndsTheBufferIsAnEmptyVector() {
+    // a Borsh vector is a u32 count followed by that many elements, so a zero count with
+    // nothing after it is a complete vector
+    final byte[] data = dirty(3 + Integer.BYTES);
+    ByteUtil.putInt32LE(data, 3, 0);
+    assertEquals(0, Borsh.readbyteVector(data, 3).length);
+    assertEquals(0, Borsh.readbooleanVector(data, 3).length);
+    assertEquals(0, Borsh.readshortVector(data, 3).length);
+    assertEquals(0, Borsh.readintVector(data, 3).length);
+    assertEquals(0, Borsh.readlongVector(data, 3).length);
+    assertEquals(0, Borsh.readfloatVector(data, 3).length);
+    assertEquals(0, Borsh.readdoubleVector(data, 3).length);
+    assertEquals(0, Borsh.readMultiDimensionintVector(data, 3).length);
+    assertEquals(0, Borsh.readMultiDimensionlongVectorArray(3, data, 3).length);
+  }
 }

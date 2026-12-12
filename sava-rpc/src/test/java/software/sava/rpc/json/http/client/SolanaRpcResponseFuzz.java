@@ -105,6 +105,14 @@ public final class SolanaRpcResponseFuzz {
     }
   }
 
+  /// One application of the parser family and status an input selects to its body, with
+  /// nothing tolerated: what the parser returns or throws is what this returns or throws.
+  static Object parse(final byte[] data) {
+    final var parser = PARSERS.get((data[0] & 0xFF) % PARSERS.size());
+    final int statusCode = (data[1] & 1) == 0 ? 200 : 503;
+    return parser.apply(StubHttpResponse.of(statusCode, Arrays.copyOfRange(data, 2, data.length)));
+  }
+
   private SolanaRpcResponseFuzz() {
   }
 }

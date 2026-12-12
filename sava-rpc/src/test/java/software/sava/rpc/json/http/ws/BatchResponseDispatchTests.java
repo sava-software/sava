@@ -824,7 +824,10 @@ final class BatchResponseDispatchTests {
           () -> assertTrue(assertInstanceOf(IllegalStateException.class, errors.getFirst()).getMessage()
               .contains("was assigned to non-equivalent requests"), () -> errors.getFirst().getMessage()),
           () -> assertTrue(socket.aborted, "the collision replaced the connection"),
-          () -> assertEquals(List.of(), dispatched, "the refusal after the retiring element is not dispatched")
+          () -> assertEquals(List.of(), dispatched, "the refusal after the retiring element is not dispatched"),
+          () -> assertFalse(ws.closed(), "a recording onError keeps the instance open"),
+          () -> assertFalse(ws.accountSubscribe(KEY_A, _ -> {
+          }), "the registration that owns the id is still held")
       );
     }
   }

@@ -1392,6 +1392,9 @@ final class SolanaJsonRpcWebsocketReconnectTests {
 
       assertFalse(ws.accountSubscribe(ACCOUNT_A, _ -> {
       }), "an uncorrelatable error must not release anything");
+      // batching is off here, so no batch message exists for a whole-message error to answer
+      assertEquals(0, ws.retainedOutstandingBatches());
+      assertFalse(ws.batchingRefused());
     }
   }
 

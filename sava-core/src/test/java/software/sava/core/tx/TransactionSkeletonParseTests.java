@@ -5,10 +5,12 @@ import org.junit.jupiter.api.Test;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.Signer;
 import software.sava.core.accounts.SolanaAccounts;
+import software.sava.core.accounts.lookup.AddressLookupTable;
 import software.sava.core.accounts.meta.AccountMeta;
 import software.sava.core.encoding.Base58;
 import software.sava.core.encoding.CompactU16Encoding;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
@@ -997,5 +999,37 @@ final class TransactionSkeletonParseTests {
     final var instructions = skeleton.parseInstructionsWithoutTableAccounts();
     assertProgramAccounts(skeleton, instructions);
     assertSerializedInstructionsLength(skeleton, instructions);
+  }
+
+  private static byte[] fuzzSeed(final String name) throws IOException {
+    try (final var in = TransactionSkeletonParseTests.class.getResourceAsStream("/fuzz/txSkeleton/" + name)) {
+      assertNotNull(in, "seed " + name + " is committed");
+      return in.readAllBytes();
+    }
+  }
+
+  /// Four seeds of [TransactionSkeletonFuzz]. `legacy` and `versioned_lut` are the two fixtures
+  /// above, so the tests here that parse a fixture parse a seed. That harness tolerates a
+  /// refused parse, so its replay would pass on a seed its parser had begun to refuse.
+  @Test
+  void theFixtureTruncatedAndTableFuzzSeedsAreWhatTheirNamesSay() throws IOException {
+    final byte[] versioned = Base64.getDecoder().decode(VERSIONED_TX);
+    assertArrayEquals(Base64.getDecoder().decode(LEGACY_TX), fuzzSeed("legacy"));
+    assertArrayEquals(versioned, fuzzSeed("versioned_lut"));
+
+    // the truncated seed is the versioned one without its last byte, the second lookup table's
+    // count of read-only indexes, and is refused
+    final byte[] truncated = fuzzSeed("versioned_trunc");
+    assertArrayEquals(Arrays.copyOf(versioned, versioned.length - 1), truncated);
+    assertThrows(RuntimeException.class, () -> TransactionSkeleton.deserializeSkeleton(truncated));
+
+    // the lookup-table seed is an active table account cut to the target's longest input, 1,500
+    // bytes: 45 whole keys, the Token program first, and four bytes of the next
+    final byte[] tableData = fuzzSeed("alt_account");
+    assertEquals(1_500, tableData.length);
+    final var table = AddressLookupTable.read(SolanaAccounts.MAIN_NET.systemProgram(), tableData);
+    assertTrue(table.isActive());
+    assertEquals(45, table.numAccounts());
+    assertEquals(0, table.indexOf(SolanaAccounts.MAIN_NET.tokenProgram()));
   }
 }

@@ -68,6 +68,15 @@ final class RoundTripRpcRequestTests extends RpcRequestTests {
     assertEquals(0, nodeHealth.numSlotsBehind());
     assertEquals("Node is unhealthy", nodeHealth.message());
 
+    registerRequest("""
+        {"jsonrpc":"2.0","id":1,"method":"getHealth"}""", """
+        {"jsonrpc":"2.0","error":{"code":-32005,"message":"Node is behind by 42 slots","data":{"numSlotsBehind":42}},"id":1}"""
+    );
+    final var behind = rpcClient.getHealth().join();
+    assertEquals(-32005, behind.code());
+    assertEquals(42, behind.numSlotsBehind());
+    assertEquals("Node is behind by 42 slots", behind.message());
+
     // Skip response handling.
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getHealth"}""");

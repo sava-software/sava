@@ -79,8 +79,20 @@ final class NoSignerHeaderTests {
     assertEquals(0, skeleton.numSigners());
     assertEquals(0, skeleton.numIncludedAccounts());
 
-    final var refused = assertThrowsExactly(IllegalStateException.class, skeleton::feePayer);
-    assertEquals(NO_FEE_PAYER, refused.getMessage());
+    for (final var resolvesFeePayer : resolvingTheFeePayer(skeleton)) {
+      final var refused = assertThrowsExactly(IllegalStateException.class, resolvesFeePayer);
+      assertEquals(NO_FEE_PAYER, refused.getMessage());
+    }
+  }
+
+  private static List<Executable> resolvingTheFeePayer(final TransactionSkeleton skeleton) {
+    return List.of(
+        skeleton::feePayer,
+        skeleton::parseAccounts,
+        skeleton::parseSignerAccounts,
+        () -> skeleton.parseAccounts(List.of(), List.of()),
+        skeleton::parseInstructionsWithoutTableAccounts
+    );
   }
 
   /// With addresses but no signers, every parser that resolves the fee payer refuses the header,
@@ -98,9 +110,7 @@ final class NoSignerHeaderTests {
     assertEquals(0, skeleton.numSigners());
     assertEquals(2, skeleton.numIncludedAccounts());
 
-    for (final var resolvesFeePayer : List.<Executable>of(
-        skeleton::parseAccounts, skeleton::parseSignerAccounts, skeleton::feePayer
-    )) {
+    for (final var resolvesFeePayer : resolvingTheFeePayer(skeleton)) {
       final var refused = assertThrowsExactly(IllegalStateException.class, resolvesFeePayer);
       assertEquals(NO_FEE_PAYER, refused.getMessage());
     }

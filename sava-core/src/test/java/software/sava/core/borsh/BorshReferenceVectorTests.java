@@ -676,4 +676,17 @@ final class BorshReferenceVectorTests {
     assertThrows(IllegalArgumentException.class, () -> Borsh.readMultiDimensionVector(TestStruct.class, TestStruct::read, data, 0));
     assertThrows(IllegalArgumentException.class, () -> Borsh.readMultiDimensionVectorArray(TestStruct.class, TestStruct::read, 2, data, 0));
   }
+
+  @Test
+  void aZeroCountThatEndsTheBufferIsAnEmptyVector() {
+    final byte[] data = dirty(3 + Integer.BYTES);
+    ByteUtil.putInt32LE(data, 3, 0);
+    assertEquals(0, Borsh.readStringVector(data, 3).length);
+    assertEquals(0, Borsh.read128Vector(data, 3).length);
+    assertEquals(0, Borsh.read256Vector(data, 3).length);
+    assertEquals(0, Borsh.readPublicKeyVector(data, 3).length);
+    assertEquals(0, Borsh.readVector(TestStruct.class, TestStruct::read, data, 3).length);
+    assertEquals(0, Borsh.readMultiDimensionStringVector(data, 3).length);
+    assertEquals(0, Borsh.readMultiDimensionVectorArray(TestStruct.class, TestStruct::read, 2, data, 3).length);
+  }
 }

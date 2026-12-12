@@ -226,6 +226,63 @@ final class JsonHttpClientBodyTests {
         StubHttpResponse.of(new ByteArrayInputStream(body), "Content-Encoding", "gzip")));
   }
 
+  private static byte[] concat(final byte[] first, final byte[] second) {
+    final byte[] joined = Arrays.copyOf(first, first.length + second.length);
+    System.arraycopy(second, 0, joined, first.length, second.length);
+    return joined;
+  }
+
+  /// A stream that hands over one byte per read, however many were asked for. It reports what
+  /// remains because the JDK's gzip reader may ask before it looks for a following member
+  /// (see [JsonHttpClientBodyFuzz]).
+  private static InputStream oneByteAtATime(final byte[] bytes) {
+    final var remaining = new ByteArrayInputStream(bytes);
+    return new InputStream() {
+      @Override
+      public int read() {
+        return remaining.read();
+      }
+
+      @Override
+      public int read(final byte[] buffer, final int offset, final int length) {
+        return length == 0 ? 0 : remaining.read(buffer, offset, 1);
+      }
+
+      @Override
+      public int available() {
+        return remaining.available();
+      }
+    };
+  }
+
+  /// A gzip body may be several members back to back (RFC 1952, section 2.2), and an empty
+  /// payload is still a member. Both routes return the members' payloads joined.
+  @Test
+  void concatenatedGzipMembersDecodeToTheirJoinedPayloads() {
+    final byte[] head = ascii("{\"result\":[1,2,");
+    final byte[] tail = ascii("3]}");
+    final byte[] empty = new byte[0];
+    for (final byte[][] members : new byte[][][]{{head, tail}, {empty, tail}, {head, empty}}) {
+      final byte[] body = concat(gzip(members[0]), gzip(members[1]));
+      final byte[] joined = concat(members[0], members[1]);
+      assertArrayEquals(joined, JsonHttpClient.readBody(StubHttpResponse.of(body, "Content-Encoding", "gzip")));
+      assertArrayEquals(joined, JsonHttpClient.readBody(
+          StubHttpResponse.of(new ByteArrayInputStream(body), "Content-Encoding", "gzip")));
+    }
+  }
+
+  /// A stream may return fewer bytes than a read asked for. One byte per read is the extreme:
+  /// a plain body, a gzip member and two concatenated members still come back whole.
+  @Test
+  void aStreamThatReturnsOneByteAtATimeIsReadFully() {
+    final byte[] raw = ascii("{\"result\":\"one byte at a time\"}");
+    assertArrayEquals(raw, JsonHttpClient.readBody(StubHttpResponse.of(oneByteAtATime(raw))));
+    assertArrayEquals(raw, JsonHttpClient.readBody(
+        StubHttpResponse.of(oneByteAtATime(gzip(raw)), "Content-Encoding", "gzip")));
+    assertArrayEquals(concat(raw, raw), JsonHttpClient.readBody(
+        StubHttpResponse.of(oneByteAtATime(concat(gzip(raw), gzip(raw))), "Content-Encoding", "gzip")));
+  }
+
   @Test
   void truncatedGzipStreamFails() {
     final byte[] full = gzip(ascii("{\"result\":\"a body that gets cut off part way through\"}"));

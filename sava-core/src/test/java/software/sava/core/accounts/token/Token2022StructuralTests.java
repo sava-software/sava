@@ -10,7 +10,9 @@ import software.sava.core.accounts.token.extensions.TokenExtension;
 import software.sava.core.accounts.token.extensions.TokenMetadata;
 import software.sava.core.accounts.token.extensions.Uninitialized;
 import software.sava.core.accounts.token.extensions.UnknownTokenExtension;
+import software.sava.core.serial.Serializable;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -166,6 +168,47 @@ final class Token2022StructuralTests {
     assertEquals(TokenAccount.BYTES, parsed.write(written, 0));
     assertArrayEquals(data, written);
     assertEquals(parsed, Token2022Account.read(address, written));
+  }
+
+  private static byte[] fuzzSeed(final String name) throws IOException {
+    try (final var in = Token2022StructuralTests.class.getResourceAsStream("/fuzz/token2022/" + name)) {
+      assertNotNull(in, "seed " + name + " is committed");
+      return in.readAllBytes();
+    }
+  }
+
+  private static byte[] written(final Serializable account) {
+    final byte[] data = new byte[account.l()];
+    assertEquals(data.length, account.write(data, 0));
+    return data;
+  }
+
+  /// The fuzz seeds for the base-length and multisig-length shapes. `Token2022Fuzz` tolerates
+  /// a refused read, so its replay would pass on a seed its reader had begun to refuse. Each
+  /// still decodes as the shape it is for and writes back byte for byte.
+  @Test
+  void theBaseLengthAndMultisigLengthFuzzSeedsDecodeAndWriteBack() throws IOException {
+    final var address = key(1);
+
+    final byte[] extensionFreeMint = fuzzSeed("extension_free_mint");
+    assertArrayEquals(Arrays.copyOf(fuzzSeed("pyusd_mint"), Mint.BYTES), extensionFreeMint);
+    final var mint = Token2022.read(address, extensionFreeMint);
+    assertNull(mint.accountType());
+    assertEquals(Set.of(), mint.tokenExtensions());
+    assertArrayEquals(extensionFreeMint, written(mint));
+
+    final byte[] extensionFreeAccount = fuzzSeed("extension_free_token_account");
+    assertArrayEquals(Arrays.copyOf(fuzzSeed("confidential_account"), TokenAccount.BYTES), extensionFreeAccount);
+    final var account = Token2022Account.read(address, extensionFreeAccount);
+    assertNull(account.type());
+    assertEquals(Set.of(), account.tokenExtensions());
+    assertArrayEquals(extensionFreeAccount, written(account));
+
+    final byte[] multisigLengthMint = fuzzSeed("multisig_length_mint");
+    assertEquals(MULTISIG_BYTES + Short.BYTES, multisigLengthMint.length);
+    final var padded = Token2022.read(address, multisigLengthMint);
+    assertEquals(AccountType.Mint, padded.accountType());
+    assertArrayEquals(multisigLengthMint, written(padded));
   }
 
   /// The other half of `check_min_len_and_not_multisig`: `input.len() < Account::LEN` is

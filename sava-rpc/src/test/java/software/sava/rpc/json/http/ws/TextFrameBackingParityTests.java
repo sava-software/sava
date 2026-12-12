@@ -239,4 +239,31 @@ final class TextFrameBackingParityTests {
       }
     }
   }
+
+  /// A message whose final fragment never comes is ended by the next terminal frame, here an
+  /// empty one. It fails to parse once and takes its accumulated chars with it: the message
+  /// that follows is parsed alone, whichever route it takes.
+  @Test
+  void aFragmentedFrameThatFailsToParseLeavesNothingForTheNextMessage() {
+    final var dangling = PREFIX + "abc";
+    final int cut = dangling.length() / 2;
+    final var message = message(200);
+    for (final var backing : Backing.values()) {
+      try (final var fixture = Fixture.open()) {
+        fixture.ws().onText(fixture.socket(), CharBuffer.wrap(dangling.substring(0, cut).toCharArray()), false);
+        fixture.ws().onText(fixture.socket(), CharBuffer.wrap(dangling.substring(cut).toCharArray()), false);
+        fixture.ws().onText(fixture.socket(), CharBuffer.wrap(""), true);
+        final var shape = "after a dangling message, " + backing;
+        assertTrue(fixture.received().isEmpty(), shape);
+        assertEquals(1, fixture.exceptions().size(), () -> shape + ": " + fixture.exceptions());
+        assertInstanceOf(JsonException.class, fixture.exceptions().getFirst(), shape);
+
+        fixture.ws().onText(fixture.socket(), backing.of(message), true);
+        assertEquals(List.of(payloadOf(message)), fixture.received(), shape);
+        assertEquals(1, fixture.exceptions().size(), () -> shape + ": " + fixture.exceptions());
+        assertTrue(fixture.errors().isEmpty(), () -> shape + ": " + fixture.errors());
+        assertFalse(fixture.socket().aborted, shape);
+      }
+    }
+  }
 }
