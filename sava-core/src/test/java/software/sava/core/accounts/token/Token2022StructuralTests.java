@@ -211,6 +211,21 @@ final class Token2022StructuralTests {
     assertArrayEquals(multisigLengthMint, written(padded));
   }
 
+  /// The fuzz seed that starts the mint reader on its length rule: the PYUSD mint seed cut where
+  /// the account-type byte would begin. `extension_free_token_account` is as long, but it is a
+  /// token account, and the mint reader refuses it earlier, at the mint authority's tag.
+  @Test
+  void theMintFuzzSeedCutBeforeItsAccountTypeIsRefusedForItsLength() throws IOException {
+    final byte[] seed = fuzzSeed("mint_cut_before_account_type");
+    assertArrayEquals(Arrays.copyOf(fuzzSeed("pyusd_mint"), MINT_ACCOUNT_TYPE_OFFSET), seed);
+    final var error = assertThrows(IllegalArgumentException.class, () -> Token2022.read(key(1), seed));
+    assertEquals(
+        "A mint of 165 bytes is malformed: an extension-free mint is 82 bytes,"
+            + " and a mint with extensions is at least 166.",
+        error.getMessage()
+    );
+  }
+
   /// The other half of `check_min_len_and_not_multisig`: `input.len() < Account::LEN` is
   /// `InvalidAccountData`. [TokenAccount#read] alone cannot catch it — its option-guarded
   /// fields are only read when the tag says to, so a buffer truncated anywhere after the
