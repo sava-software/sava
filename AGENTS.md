@@ -15,9 +15,9 @@ fixes in that repo from a sava task. The same applies to `../sava-build`, which 
 convention plugins and `HARDENING.md`.
 
 User documentation is the hosted docs repository (`../docs`, sava.software:
-`libraries/core.mdx`, `libraries/rpc.mdx`, `utilities/vanity.mdx`). A change to public
-behaviour or API updates its page there in the same task, as a commit in that checkout;
-in-repo READMEs only link to it.
+`libraries/core.mdx`, `libraries/rpc.mdx`, `guides/transactions.mdx`,
+`utilities/vanity.mdx`). A change to public behaviour or API updates its page there in the
+same task, as a commit in that checkout; in-repo READMEs only link to it.
 
 To build against an unpublished sava-build change, publish sava-build to its local test
 repo and point this build at it — the property belongs in `~/.gradle/gradle.properties`
