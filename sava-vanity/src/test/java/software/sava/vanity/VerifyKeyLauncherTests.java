@@ -225,6 +225,98 @@ final class VerifyKeyLauncherTests {
     return false;
   }
 
+  /// `genKeys.sh` hands the runtime `sigVerify` as a boolean it has checked. A bare `--sigVerify`
+  /// asks for verification, as a bare `--build` or `--encrypt` asks for theirs. A value the script
+  /// does not know is refused before anything is built or launched: the runtime would read most such
+  /// values as `false` and save keys it never verified.
+  @Test
+  void generatorSigVerifyIsABooleanFlag() throws Exception {
+    final var property = "-Dsoftware.sava.vanity.sigVerify=";
+    final var expected = Map.of(
+        "--sigVerify", "true", "--sv", "true", "--sigVerify=", "true", "--sigVerify=1", "true", "--sigVerify=true", "true",
+        "--sigVerify=0", "false", "--sigVerify=false", "false"
+    );
+    for (final var flag : expected.entrySet()) {
+      harness.resetCalls();
+      final var result = harness.invokeGenerator(Map.of(), flag.getKey());
+      assertEquals(0, result.status(), () -> flag.getKey() + ": " + result.err());
+      final var run = harness.calls().getLast();
+      assertEquals("java", run.program(), flag.getKey());
+      assertTrue(run.args().contains(property + flag.getValue()), () -> flag.getKey() + ": " + run.args());
+    }
+
+    // not given: the property is passed empty, which leaves the runtime its own default
+    harness.resetCalls();
+    assertEquals(0, harness.invokeGenerator(Map.of()).status());
+    final var notGiven = harness.calls().getLast();
+    assertTrue(notGiven.args().contains(property), notGiven.args()::toString);
+
+    for (final var flag : List.of("--sigVerify=TRUE", "--sigVerify=yes", "--sv=2")) {
+      harness.resetCalls();
+      final var result = harness.invokeGenerator(Map.of(), flag);
+      harness.assertRejected(result, flag);
+      assertTrue(result.out().contains("sigVerify=[0|1]"), () -> flag + ": " + result.out());
+    }
+  }
+
+  /// A bare `--docker`, under any of its names, runs `genKeys.sh` in the image its build makes,
+  /// `sava-vanity:local`, as a bare `--docker` does for `verifyKey.sh`. The flag itself is not
+  /// taken for the image's name.
+  @Test
+  void generatorBareDockerFlagSelectsTheLocalImage() throws Exception {
+    final var images = Map.of(
+        "--docker", "sava-vanity:local", "--d", "sava-vanity:local", "--dockerImage", "sava-vanity:local",
+        "--docker=synthetic:test", "synthetic:test"
+    );
+    for (final var flag : images.entrySet()) {
+      harness.resetCalls();
+      final var result = harness.invokeGenerator(Map.of(), flag.getKey());
+      assertEquals(0, result.status(), () -> flag.getKey() + ": " + result.err());
+      final var calls = harness.calls();
+      assertEquals(2, calls.size(), calls::toString);
+      assertEquals(List.of("image", "inspect", flag.getValue()), calls.get(0).args(), flag.getKey());
+      final var run = calls.get(1);
+      assertEquals("docker", run.program(), flag.getKey());
+      assertEquals("run", run.args().getFirst(), flag.getKey());
+      // the image is the last Docker argument: the runtime's own arguments follow it
+      assertEquals("-server", run.args().get(run.indexOf(flag.getValue()) + 1), () -> flag.getKey() + ": " + run.args());
+    }
+
+    // with a build asked for, the bare flag also names the image that is built
+    harness.resetCalls();
+    assertEquals(0, harness.invokeGenerator(Map.of(), "--docker", "--build").status());
+    final var built = harness.calls();
+    assertEquals(2, built.size(), built::toString);
+    assertEquals("build", built.get(0).args().getFirst());
+    assertEquals("sava-vanity:local", built.get(0).args().get(built.get(0).indexOf("-t") + 1));
+    assertEquals("-server", built.get(1).args().get(built.get(1).indexOf("sava-vanity:local") + 1));
+  }
+
+  /// Only a run that encrypts with Argon2id derives a key, so only that run gets the heap
+  /// `genKeys.sh` sizes for its derivations; every other run keeps the default heap. Argon2id is
+  /// the default `kdf`, encrypting or not.
+  @Test
+  void generatorSizesTheHeapOnlyForARunThatEncryptsWithArgon2id() throws Exception {
+    record Run(boolean sized, String... options) {
+    }
+    final var runs = List.of(
+        new Run(true, "--kdf=argon2id", "--numThreads=2", "--passwordEnv=TEST_PASSWORD"),
+        new Run(false, "--kdf=argon2id", "--numThreads=2"),
+        new Run(false, "--kdf=argon2id", "--numThreads=2", "--encrypt=false"),
+        new Run(false, "--kdf=pbkdf2", "--numThreads=2", "--passwordEnv=TEST_PASSWORD")
+    );
+    for (final var run : runs) {
+      final var context = String.join(" ", run.options());
+      harness.resetCalls();
+      final var result = harness.invokeGenerator(Map.of("TEST_PASSWORD", PASSWORD), run.options());
+      assertEquals(0, result.status(), () -> context + ": " + result.err());
+      // sized: 262144 KB for each of the two threads, plus 128 MiB
+      final var heap = run.sized() ? List.of("-Xms640M", "-Xmx640M") : List.of("-Xms64M", "-Xmx128M");
+      assertEquals(heap, harness.calls().getLast().args().subList(1, 3), context);
+      assertEquals(run.sized(), result.out().contains("Sizing JVM heap"), () -> context + ": " + result.out());
+    }
+  }
+
   /// `genKeys.sh` exports the password as `SAVA_VANITY_ENCRYPT_PASSWORD` before it builds the
   /// local runtime. The build has no use for it, so `gradlew` is started with that variable
   /// unset, and the runtime after it still gets it.

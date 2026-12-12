@@ -55,7 +55,13 @@ do
 
     case "$key" in
       jvm | jvmArgs) jvmArgs="$val"; jvmOverridden="true";;
-      d | docker | dockerImage) dockerImage="$val";;
+      d | docker | dockerImage)
+        if [[ "$arg" != *=* ]]; then
+          dockerImage="sava-vanity:local"
+        else
+          dockerImage="$val"
+        fi
+        ;;
       b | build)
         if [[ "$arg" != *=* ]]; then
           build="true"
@@ -160,7 +166,20 @@ do
           ;;
         esac
         ;;
-      sv | sigVerify) sigVerify="$val";;
+      sv | sigVerify)
+        if [[ "$arg" != *=* ]]; then
+          sigVerify="true"
+        else
+          case "$val" in
+            "" | 1 | true) sigVerify="true" ;;
+            0 | false) sigVerify="false" ;;
+            *)
+              printf "'%ssigVerify=[0|1]' or [true|false] not '%s'.\n" "--" "$arg";
+              exit 2;
+            ;;
+          esac
+        fi
+        ;;
       kdf)
         case "$val" in
           pbkdf2 | argon2id) kdf="$val" ;;
@@ -315,11 +334,12 @@ if [[ -n "$kdfIterations" ]]; then
 fi
 
 # Argon2id is memory-hard: each concurrent derivation allocates 'memoryKB' of heap (the
-# default is 262144 KB == 256 MiB). When Argon2id is selected we therefore size the JVM heap
-# to (memoryKB * numThreads) plus a 128 MiB buffer for the rest of the process, since up to
+# default is 262144 KB == 256 MiB). When a run encrypts with Argon2id we therefore size the JVM
+# heap to (memoryKB * numThreads) plus a 128 MiB buffer for the rest of the process, since up to
 # 'numThreads' derivations may run at once. The fixed default 64M/128M heap is far too small
-# and would otherwise OutOfMemory. This is skipped when the user overrides --jvm.
-if [[ "$kdf" == "argon2id" && -z "$jvmOverridden" ]]; then
+# and would otherwise OutOfMemory. A run that does not encrypt derives nothing and keeps the
+# default. This is skipped when the user overrides --jvm.
+if [[ "$encrypt" == "true" && "$kdf" == "argon2id" && -z "$jvmOverridden" ]]; then
   argon2MemoryKB="${kdfMemoryKB:-262144}"
   if [[ -n "$numThreads" ]]; then
     heapThreads="$numThreads"
