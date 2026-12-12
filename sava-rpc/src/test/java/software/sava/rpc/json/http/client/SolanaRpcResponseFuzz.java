@@ -79,26 +79,22 @@ public final class SolanaRpcResponseFuzz {
     if (data.length < 2) {
       return;
     }
-    final var parser = PARSERS.get((data[0] & 0xFF) % PARSERS.size());
-    final int statusCode = (data[1] & 1) == 0 ? 200 : 503;
-    final byte[] body = Arrays.copyOfRange(data, 2, data.length);
+    final byte[] body = body(data);
 
-    final var first = outcome(parser, statusCode, body);
-    final var second = outcome(parser, statusCode, body);
+    final var first = outcome(data, body);
+    final var second = outcome(data, body);
     if (first != second) {
       throw new AssertionError("parsing is not deterministic: " + first + " then " + second
-          + " for parser " + ((data[0] & 0xFF) % PARSERS.size()));
+          + " for parser " + family(data));
     }
   }
 
   /// The classification of one application: null for success, the exception class
   /// for a tolerated failure. Identity comparison is exactly what the invariant
   /// needs — same class object, not equal messages.
-  private static Class<?> outcome(final Function<HttpResponse<?>, ?> parser,
-                                  final int statusCode,
-                                  final byte[] body) {
+  private static Class<?> outcome(final byte[] data, final byte[] body) {
     try {
-      parser.apply(StubHttpResponse.of(statusCode, body));
+      apply(data, body);
       return null;
     } catch (final RuntimeException tolerated) {
       return tolerated.getClass();
@@ -108,9 +104,20 @@ public final class SolanaRpcResponseFuzz {
   /// One application of the parser family and status an input selects to its body, with
   /// nothing tolerated: what the parser returns or throws is what this returns or throws.
   static Object parse(final byte[] data) {
-    final var parser = PARSERS.get((data[0] & 0xFF) % PARSERS.size());
+    return apply(data, body(data));
+  }
+
+  private static int family(final byte[] data) {
+    return (data[0] & 0xFF) % PARSERS.size();
+  }
+
+  private static byte[] body(final byte[] data) {
+    return Arrays.copyOfRange(data, 2, data.length);
+  }
+
+  private static Object apply(final byte[] data, final byte[] body) {
     final int statusCode = (data[1] & 1) == 0 ? 200 : 503;
-    return parser.apply(StubHttpResponse.of(statusCode, Arrays.copyOfRange(data, 2, data.length)));
+    return PARSERS.get(family(data)).apply(StubHttpResponse.of(statusCode, body));
   }
 
   private SolanaRpcResponseFuzz() {

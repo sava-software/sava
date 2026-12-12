@@ -205,9 +205,15 @@ final class Token2022StructuralTests {
     assertArrayEquals(extensionFreeAccount, written(account));
 
     final byte[] multisigLengthMint = fuzzSeed("multisig_length_mint");
-    assertEquals(MULTISIG_BYTES + Short.BYTES, multisigLengthMint.length);
     final var padded = Token2022.read(address, multisigLengthMint);
     assertEquals(AccountType.Mint, padded.accountType());
+    // its extensions end on the multisig length, so the two bytes after them are the pad
+    int unpadded = MINT_ACCOUNT_TYPE_OFFSET + 1;
+    for (final var extension : padded.tokenExtensions()) {
+      unpadded += Integer.BYTES + extension.l();
+    }
+    assertEquals(MULTISIG_BYTES, unpadded);
+    assertEquals(MULTISIG_BYTES + Short.BYTES, multisigLengthMint.length);
     assertArrayEquals(multisigLengthMint, written(padded));
   }
 
