@@ -230,11 +230,13 @@ do
         # relying on the Java Console. The value is never echoed, stored in shell
         # history, placed on the command line, or passed as a JVM system property; it
         # is handed to the Java runtime only via an environment variable.
+        # IFS is emptied for each read: a typed password keeps its leading and trailing spaces and
+        # tabs, as it does when the runtime reads it from its console or from the environment.
         encrypt="true"
         while true; do
-          read -r -s -p "Enter encryption password: " encryptPassword
+          IFS= read -r -s -p "Enter encryption password: " encryptPassword
           printf "\n"
-          read -r -s -p "Confirm encryption password: " confirmPassword
+          IFS= read -r -s -p "Confirm encryption password: " confirmPassword
           printf "\n"
           if [[ -z "$encryptPassword" ]]; then
             printf "Password must not be empty.\n"

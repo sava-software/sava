@@ -317,6 +317,22 @@ final class VerifyKeyLauncherTests {
     }
   }
 
+  /// The password `--password` reads is the one that was typed: its leading and trailing spaces
+  /// and tabs are part of it, as they are when the runtime reads a password from its console,
+  /// which is how a saved key is verified later.
+  @Test
+  void generatorKeepsTheEdgesOfATypedPassword() throws Exception {
+    // the second is all edge: the script used to read it as empty and ask again
+    for (final var typed : List.of("  " + PASSWORD + " \t", " \t ")) {
+      harness.resetCalls();
+      final var result = harness.invokeGeneratorTyping(typed + '\n' + typed + '\n', "--password");
+      assertEquals(0, result.status(), result.err());
+      final var run = harness.calls().getLast();
+      assertEquals("java", run.program());
+      assertEquals(typed, run.password());
+    }
+  }
+
   /// `genKeys.sh` exports the password as `SAVA_VANITY_ENCRYPT_PASSWORD` before it builds the
   /// local runtime. The build has no use for it, so `gradlew` is started with that variable
   /// unset, and the runtime after it still gets it.

@@ -209,6 +209,14 @@ final class LauncherHarness {
     return launchGenerator(true, environment, options);
   }
 
+  /// [#invokeGenerator] with `typed` on its standard input, where `--password` reads the password
+  /// and its confirmation when no terminal is attached.
+  Result invokeGeneratorTyping(final String typed, final String... options) throws IOException, InterruptedException {
+    final var input = root.resolve("typed-input");
+    Files.writeString(input, typed);
+    return launchGenerator(false, Map.of("GENERATOR_INPUT", input.toString()), options);
+  }
+
   private Result launchGenerator(final boolean trace,
                                  final Map<String, String> environment,
                                  final String... options) throws IOException, InterruptedException {
@@ -220,6 +228,9 @@ final class LauncherHarness {
     writeStub(module.resolve("build/images/sava-vanity/bin/java"));
     writeStub(generatorRepo.resolve("gradlew"));
     final var command = new ArrayList<String>();
+    if (environment.containsKey("GENERATOR_INPUT")) {
+      command.addAll(List.of(BASH.toString(), "-c", "exec \"$@\" < \"$GENERATOR_INPUT\"", "bash"));
+    }
     command.add(BASH.toString());
     if (trace) {
       command.add("-x");
