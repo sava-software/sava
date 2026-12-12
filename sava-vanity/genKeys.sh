@@ -53,6 +53,17 @@ do
     key="${key##*--}"
     val="${arg#*=}"
 
+    # Each flag below takes a value and is refused when it is named without one: taken as
+    # written, its value would be its own name.
+    case "$key" in
+      jvm | jvmArgs | cf | checkFound | ld | logDelay | nt | numThreads | nk | numKeys | kf | keyFormat | o | outDir | p | prefix | s | suffix)
+        if [[ "$arg" != *=* ]]; then
+          printf "'%s%s=VALUE' requires a value.\n" "--" "$key";
+          exit 2;
+        fi
+        ;;
+    esac
+
     case "$key" in
       jvm | jvmArgs) jvmArgs="$val"; jvmOverridden="true";;
       d | docker | dockerImage)

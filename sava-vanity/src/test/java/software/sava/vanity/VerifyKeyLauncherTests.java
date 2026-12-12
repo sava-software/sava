@@ -340,6 +340,23 @@ final class VerifyKeyLauncherTests {
     }
   }
 
+  /// A flag that takes a value is refused when it is named without one, before anything is built
+  /// or launched. Taken as written, its value would be its own name: `--outDir` alone would save
+  /// the keys in a directory called `--outDir`.
+  @Test
+  void generatorRefusesAValueFlagNamedWithoutItsValue() throws Exception {
+    final var flags = List.of(
+        "--outDir", "--o", "--prefix", "--p", "--suffix", "--s", "--numThreads", "--nt", "--numKeys", "--nk",
+        "--checkFound", "--cf", "--logDelay", "--ld", "--keyFormat", "--kf", "--jvm", "--jvmArgs"
+    );
+    for (final var flag : flags) {
+      harness.resetCalls();
+      final var result = harness.invokeGenerator(Map.of(), flag);
+      harness.assertRejected(result, flag);
+      assertTrue(result.out().contains("'" + flag + "=VALUE' requires a value."), () -> flag + ": " + result.out());
+    }
+  }
+
   /// The password `--password` reads is the one that was typed: its leading and trailing spaces
   /// and tabs are part of it, as they are when the runtime reads a password from its console,
   /// which is how a saved key is verified later.
