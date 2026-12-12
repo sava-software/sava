@@ -317,6 +317,29 @@ final class VerifyKeyLauncherTests {
     }
   }
 
+  /// With no `--numThreads`, the heap follows the host's processor count, halved as the runtime
+  /// halves it. `sysctl` gives the count on macOS. Linux has a `sysctl` that does not know
+  /// `hw.ncpu`, so `nproc` answers there, and a host where neither answers is sized for one
+  /// thread. A probe that fails does not end the script.
+  @Test
+  void generatorSizesTheHeapFromTheHostProcessorCount() throws Exception {
+    record Host(String sysctl, String nproc, String heap) {
+    }
+    final var hosts = List.of(
+        new Host("echo 12", "exit 1", "1664M"), // six threads of 262144 KB, plus 128 MiB
+        new Host("exit 1", "echo 8", "1152M"),  // four threads
+        new Host("exit 1", "exit 1", "384M")    // one thread
+    );
+    for (final var host : hosts) {
+      harness.resetCalls();
+      harness.writeExecutable(harness.bin().resolve("sysctl"), "#!/bin/bash\n" + host.sysctl() + '\n');
+      harness.writeExecutable(harness.bin().resolve("nproc"), "#!/bin/bash\n" + host.nproc() + '\n');
+      final var result = harness.invokeGenerator(Map.of("TEST_PASSWORD", PASSWORD), "--kdf=argon2id", "--passwordEnv=TEST_PASSWORD");
+      assertEquals(0, result.status(), () -> host + ": " + result.err());
+      assertEquals(List.of("-Xms" + host.heap(), "-Xmx" + host.heap()), harness.calls().getLast().args().subList(1, 3), host::toString);
+    }
+  }
+
   /// The password `--password` reads is the one that was typed: its leading and trailing spaces
   /// and tabs are part of it, as they are when the runtime reads a password from its console,
   /// which is how a saved key is verified later.

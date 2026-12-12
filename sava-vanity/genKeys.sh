@@ -347,11 +347,9 @@ if [[ "$encrypt" == "true" && "$kdf" == "argon2id" && -z "$jvmOverridden" ]]; th
     heapThreads="$numThreads"
   else
     # Mirror the Java default of half the available processors (at least 1).
-    if command -v sysctl > /dev/null 2>&1; then
-      cpuCount="$(sysctl -n hw.ncpu 2>/dev/null)"
-    elif command -v nproc > /dev/null 2>&1; then
-      cpuCount="$(nproc 2>/dev/null)"
-    fi
+    # sysctl answers on macOS. Linux has a sysctl that does not know hw.ncpu, so nproc is asked
+    # next. A probe that fails must not end the script, as 'set -e' would for a failed assignment.
+    cpuCount="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || true)"
     [[ ! "$cpuCount" =~ ^[0-9]+$ ]] && cpuCount=2
     heapThreads=$((cpuCount / 2))
     [[ "$heapThreads" -lt 1 ]] && heapThreads=1
