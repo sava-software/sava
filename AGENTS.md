@@ -266,10 +266,8 @@ The failure modes here are ones that look like success:
   <version>/daemon-<pid>.out.log` keeps a failed build's full output even when the
   shell discarded it.
 - **`MINION_DIED`, worker `EOFException` and `RUN_ERROR` are not results.** Before any
-  re-run, copy the attempt's `pitest.stderr.log` (beside the report) and write the
-  coordinates down; then follow sava-build's `HARDENING.md`, "Invalid execution outcomes
-  are not mutation results" and "On macOS the plugin repeats one shape, once", at the
-  pinned tag.
+  re-run, follow sava-build's `HARDENING.md`, "Invalid execution outcomes are not mutation
+  results" and "On macOS the plugin repeats one shape, once", at the pinned tag.
 
 ## Keeping this file honest
 
