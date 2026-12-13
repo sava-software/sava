@@ -33,6 +33,6 @@ savaGithubPackagesPassword=GITHUB_TOKEN
 ./gradlew check
 ```
 
-Gradle verifies every dependency's signature or checksum against one committed policy. See
-[dependency verification](gradle/verification/README.md) for what it trusts and how to
-update it after a dependency, plugin, tool or wrapper change.
+Gradle verifies every dependency's signature or checksum, a sources jar aside, against one
+committed policy. See [dependency verification](gradle/verification/README.md) for what it
+trusts and how to update it after a dependency, plugin, tool or wrapper change.

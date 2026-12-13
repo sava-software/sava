@@ -136,8 +136,7 @@ The per-surface notes — which invariants each fuzz harness asserts — live in
 class docs; the transaction and Ed25519
 notes that follow an upstream source live in `AGAVE_SYNC.md` ("Transaction hardening",
 "Ed25519 hardening"), alongside the canonical sources they mirror. The reasoning behind accepted
-mutants lives in each module's `config/pitest/README.md`. No corpus README is kept here,
-though sava-build's HARDENING.md asks for one (owner decision, 2026-12-11).
+mutants lives in each module's `config/pitest/README.md`.
 
 ## Mutator-set trials
 
@@ -227,8 +226,6 @@ not fluent receivers.
   Re-verify on a JUnit major bump before restructuring any tests over it.
 - When a tool silently loses instrumentation, Jazzer's symptom is flat `cov:` with "no
   interesting inputs".
-- PIT silently discards classpath roots whose path contains the string "pitest"; do not
-  rename `mutation-classes` to anything containing it.
 
 ## Timeout budgets — sized to the tests, 2026-07-23
 

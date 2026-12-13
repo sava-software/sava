@@ -291,7 +291,7 @@ once. `jmh/build.gradle.kts` also declares the JMH Gradle plugin,
 `id("me.champeau.jmh") ... apply false`, which is not a sava-build pin: it is held at
 `jmh-gradle-plugin`'s version in sava-build's `gradle/libs.versions.toml` at the adopted
 tag, and when that version moves, the declaration and the plugin's policy pins (jar,
-module metadata, marker POM, sources jar) move with it. The root `settings.gradle.kts`
+module metadata, marker POM) move with it. The root `settings.gradle.kts`
 holds a second declaration that is not a sava-build pin, the dependency-analysis plugin,
 loaded only under `-PdependencyAudit`. It names no version: since 21.8.11 sava-build's
 published module constrains the plugin, so its version moves with the pins, and the policy
