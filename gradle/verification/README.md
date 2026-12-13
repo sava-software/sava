@@ -238,11 +238,10 @@ the policy scopes it to `jetty-bom` and `jetty-ee11-bom` only.
 
 No step needs the IDE: no IntelliJ sync is owed after a policy change, and a session does
 not ask for one. A sync resolves through the same policy, so it can refuse an artifact and
-never admit one to a build. The known artifacts only a sync resolves are the Gradle sources
-zip, under the `gradle:gradle` rule, and Groovy's module, under the `org.apache.groovy` key.
-A trim keeps those rules. A session that removes or narrows one of them or bumps the wrapper
-says so in its report; a refusal shows in the next sync's output. sava-build's README (the
-closing paragraph of "Adopting and updating") says the same for every consumer.
+never admit one to a build. sava-build's README (the closing paragraph of "Adopting and
+updating") lists what only a sync resolves. A trim keeps the rules that cover it, and a
+session that removes or narrows one of them or bumps the wrapper says so in its report; a
+refusal shows in the next sync's output.
 
 A **wrapper bump** also moves the unsigned `org.gradle.kotlin.kotlin-dsl.gradle.plugin`
 marker, whose version the wrapper decides: replace its pin in the same commit as
