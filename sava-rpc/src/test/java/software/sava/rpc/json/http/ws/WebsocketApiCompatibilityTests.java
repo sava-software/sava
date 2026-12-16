@@ -10,23 +10,22 @@ import java.math.BigInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Compatibility pins for implementations and callers compiled against the websocket API before
-/// the liveness timing additions. These fakes deliberately implement only the old abstract
-/// surface: the test must stop compiling if an additive method loses its compatibility default.
 final class WebsocketApiCompatibilityTests {
 
   @Test
   void aLegacyWebsocketHasTheConservativeLastMessageObservation() throws ReflectiveOperationException {
     final var method = SolanaRpcWebsocket.class.getMethod("lastMessageReceivedTimestamp");
-    assertTrue(method.isDefault(), "an added abstract method breaks existing websocket implementations");
+    assertTrue(method.isDefault());
 
     final var legacy = (SolanaRpcWebsocket) Proxy.newProxyInstance(
         SolanaRpcWebsocket.class.getClassLoader(),
         new Class<?>[]{SolanaRpcWebsocket.class},
         (proxy, invoked, args) -> InvocationHandler.invokeDefault(
-            proxy, invoked, args == null ? new Object[0] : args));
+            proxy, invoked, args == null ? new Object[0] : args)
+    );
     assertEquals(0L, legacy.lastMessageReceivedTimestamp(),
-        "an implementation with no observation must not claim evidence of traffic");
+        "an implementation with no observation must not claim evidence of traffic"
+    );
   }
 
   @Test
@@ -36,7 +35,8 @@ final class WebsocketApiCompatibilityTests {
 
     assertEquals("accountNotification", account.notificationMethod());
     assertNull(channelLess.notificationMethod(),
-        "a legacy channel-less subscription has no notification method to derive");
+        "a legacy channel-less subscription has no notification method to derive"
+    );
   }
 
   @Test
@@ -51,8 +51,6 @@ final class WebsocketApiCompatibilityTests {
     assertEquals(1L, timings.subscriptionResendDelay());
   }
 
-  /// Implements exactly the Subscription methods present before notification-method identity was
-  /// exposed on the public handle.
   private static final class LegacySubscription implements Subscription<String> {
 
     private final Channel channel;

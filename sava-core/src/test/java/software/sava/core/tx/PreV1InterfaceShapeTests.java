@@ -20,16 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Recompilation compatibility with implementations built against the pre-v1 interfaces.
-///
-/// The two nested implementations below declare **exactly** the abstract surface of `Transaction`
-/// and `TransactionSkeleton` as released in 25.10.0, delegating each method to a built-in instance.
-/// Everything v1 added to those interfaces must therefore arrive as a `default`, and this class is
-/// the pin: adding an abstract method without one stops this file compiling, which is the
-/// published-library rule enforced by the compiler instead of by review. The assertions then hold
-/// the inherited defaults to their documented behaviour, so a default cannot quietly change
-/// meaning either.
-@SuppressWarnings("removal") // This fixture pins the published interface and existing override dispatch.
+@SuppressWarnings("removal")
 final class PreV1InterfaceShapeTests {
 
   private static final AtomicInteger KEY_SEED = new AtomicInteger();
@@ -47,11 +38,6 @@ final class PreV1InterfaceShapeTests {
     return Signer.createFromPrivateKey(privateKey);
   }
 
-  /// A `Transaction` with the abstract surface of 25.10.0 and nothing else: every pre-v1 method
-  /// delegates, every v1-era method is inherited. Nothing v1 added may be overridden here — this
-  /// class is the compilation pin, and an override would keep it compiling even if that method
-  /// reverted to abstract, silently narrowing the pin. Overrides for specific assertions belong in
-  /// subclasses.
   private static class PreV1Transaction implements Transaction {
 
     private final Transaction delegate;
@@ -176,9 +162,6 @@ final class PreV1InterfaceShapeTests {
     }
   }
 
-  /// A `TransactionSkeleton` with the abstract surface of 25.10.0, delegating everything; the four
-  /// v1-era config readers are inherited and must reparse [#data()] rather than return a blind
-  /// zero, because a pre-v1 legacy skeleton can sit over real compute-budget instructions.
   private record PreV1Skeleton(TransactionSkeleton d) implements TransactionSkeleton {
 
     @Override
@@ -549,8 +532,7 @@ final class PreV1InterfaceShapeTests {
 
   /// The two-argument conversion's default must throw *directly*. Composed from
   /// [Transaction#setComputeUnitLimit(int)] plus the one-argument overload, an implementation
-  /// defining its own limit setter would mutate it before the inherited fee call throws. The
-  /// detector lives in a subclass so the base fixture stays strictly pre-v1-shaped.
+  /// defining its own limit setter would mutate it before the inherited fee call throws.
   @Test
   void twoArgumentFeeDefaultDoesNotComposeThroughTheLimitSetter() {
     final class LimitDetecting extends PreV1Transaction {
