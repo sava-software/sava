@@ -223,22 +223,11 @@ stamps are still never hand-edited. The check to repeat after every retag or pru
 scans: each row's tagged source line against the construct its family argues, and each
 label against the README with the History sections excluded.
 
-**Published-API rule beats the ratchet — and "shrink the API" is the owner's call, not
-the ratchet's.** "Refactor it out of existence" is a legal outcome for a *new* mutant,
-never a licence to edit published API to retire one. `SolanaRpcWebsocket.Builder.clock`
-is the worked example: its two default methods shipped in **25.8.2**, the getter's
-`NullReturnVals` mutant read `NO_COVERAGE`, and making them abstract to delete it would
-break every external `Builder` at recompile (and defer an `AbstractMethodError` for one
-already compiled) in a repo whose release config is `always-bump-patch`. The owner
-settled it differently: **the clock was never public API material.** It is a test seam,
-and on 2026-08-04 it moved to the package-private `SolanaRpcWebsocketBuilder` beside
-`executorService` and `scheduler`, which were already impl-only for the same reason.
-
-Two rules survive that. First, when the ratchet and "This is a published library" pull
-in opposite directions, the published-library rule wins — the ratchet never gets to
-motivate an API edit. Second, *narrowing* published surface is still a real break and
-still needs the owner to say so; the fact that the right answer here happened to shrink
-the interface does not make it a decision an agent gets to take on mutation evidence.
+**The ratchet never motivates an API edit.** "Refactor it out of existence" is a legal
+outcome for a *new* mutant, never a licence to change what callers of the published API use
+in order to retire one; removing or narrowing that is the owner's call.
+`SolanaRpcWebsocket.Builder.clock` is the worked example: the owner settled it on 2026-08-04
+by moving the clock, a test seam, to the package-private `SolanaRpcWebsocketBuilder`.
 
 **How that squares with contract-first triage.** The template's "a mutant is a question"
 bullet says never to add a passing assertion that merely locks in a bug — and this repo's

@@ -67,13 +67,6 @@ field kills stop-iteration mutants; zero-value probes pin the `< 0` absent-senti
 Declined: shrinking the `ensureCapacity` reassembly buffer after a large message —
 high-water retention is arguably right for streams that regularly carry large accounts,
 and the clamp to `maxMessageLength` bounds its growth at the cap.
-Also declined: `default` bodies for the two `SolanaRpcWebsocket.Builder`
-`maxMessageLength` methods bcf991b added. Adding an abstract method to a published interface
-breaks external implementors at compile and link time, and release-please's
-always-bump-patch ships it as a patch — but every implementor of `Builder`
-is one we develop, so the additive form buys nothing over the plain
-abstract declaration. Treat `Builder` as sava-implemented: if that ever
-stops being true, this is the decision to revisit.
 
 ## sava-vanity
 
