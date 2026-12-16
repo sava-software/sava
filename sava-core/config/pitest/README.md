@@ -728,9 +728,12 @@ and IV draws, the key wipes and `RawSecretKey`; what remains is argued here.
 
 ## vanity
 
-Mutator set: `STRONGER,EXPERIMENTAL_NAKED_RECEIVER` — the latter fired in the
-2026-07-22 trial (`HARDENING_NOTES.md` §Mutator-set trials). Targets the whole
-package since 2026-08-04.
+Mutator set: `STRONGER,EXPERIMENTAL_NAKED_RECEIVER,EXPERIMENTAL_BIG_INTEGER`.
+`EXPERIMENTAL_NAKED_RECEIVER` fired in the 2026-07-22 trial, and
+`EXPERIMENTAL_BIG_INTEGER` in the 2026-12-16 one, on the range arithmetic of
+`AddressMatcher`: 8 generated, all 8 killed by the tests then in place
+(`HARDENING_NOTES.md` §Mutator-set trials). Targets the whole package since
+2026-08-04.
 
 No accepted mutants since 2026-11-18, so there is no `vanity-accepted.csv` and no
 provenance pair: the prune writer removed both with the last row (History).

@@ -1,9 +1,11 @@
 package software.sava.core.accounts.vanity;
 
+import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.pbkdf.KeyDerivation;
 
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
+import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -110,6 +112,74 @@ public interface VanityAddressGenerator {
         throw new RuntimeException(e);
       }
     }
+  }
+
+  /// Searches for key pairs by the address `programId` derives from them, not by their own:
+  /// the subsequences are matched against [PublicKey#findProgramAddress] over `seedsBeforeKey`,
+  /// the key's 32 bytes and `seedsAfterKey`. A [Result] and its saved file are the key pair's
+  /// and name it by its own address.
+  ///
+  /// About one key pair in 256 goes unexamined: its address lies below the bumps a worker
+  /// hashes.
+  ///
+  /// @param maxSearches key pairs after which each worker gives up; [Long#MAX_VALUE] is unbounded
+  /// @throws IllegalArgumentException if `findKeys` exceeds [Integer#MAX_VALUE], the seeds are
+  ///                                  more or longer than `findProgramAddress` takes, or a
+  ///                                  subsequence is not one [Subsequence#create] made
+  static VanityAddressGenerator createGenerator(final Path keyPath,
+                                                final char[] password,
+                                                final SecureRandomFactory secureRandomFactory,
+                                                final PrivateKeyEncoding privateKeyEncoding,
+                                                final KeyFileFormat keyFileFormat,
+                                                final KeyDerivation keyDerivation,
+                                                final boolean sigVerify,
+                                                final ExecutorService executor,
+                                                final int numThreads,
+                                                final PublicKey programId,
+                                                final List<byte[]> seedsBeforeKey,
+                                                final List<byte[]> seedsAfterKey,
+                                                final Subsequence beginsWith,
+                                                final Subsequence endsWith,
+                                                final long findKeys,
+                                                final int checkFound,
+                                                final long maxSearches) {
+    if (findKeys > Integer.MAX_VALUE) {
+      throw new IllegalArgumentException("Max find keys is " + Integer.MAX_VALUE);
+    }
+    PublicKey.findProgramAddress(
+        ProgramAddressWorker.seeds(seedsBeforeKey, new byte[PublicKey.PUBLIC_KEY_LENGTH], seedsAfterKey), programId
+    );
+    final var matcher = AddressMatcher.create(beginsWith, endsWith);
+    final var found = new AtomicInteger(0);
+    final var searched = new AtomicLong(0);
+    final var results = new ArrayBlockingQueue<Result>(checkFound * numThreads);
+    for (int i = 0; i < numThreads; ++i) {
+      try {
+        executor.execute(new ProgramAddressWorker(
+            keyPath,
+            password,
+            secureRandomFactory.createSecureRandom(),
+            privateKeyEncoding,
+            keyFileFormat,
+            keyDerivation,
+            sigVerify,
+            programId,
+            seedsBeforeKey,
+            seedsAfterKey,
+            beginsWith,
+            matcher,
+            findKeys,
+            found,
+            searched,
+            results,
+            checkFound,
+            maxSearches
+        ));
+      } catch (final NoSuchAlgorithmException e) {
+        throw new RuntimeException(e);
+      }
+    }
+    return new ConcurrentVanityAddressGenerator(findKeys, results, found, searched);
   }
 
   static VanityAddressGenerator createGenerator(final Path keyPath,

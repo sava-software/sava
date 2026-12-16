@@ -11,7 +11,6 @@ readonly simpleProjectName
 moduleName="software.sava.vanity"
 readonly moduleName
 mainClass="software.sava.vanity.Entrypoint"
-readonly mainClass
 
 jvmArgs="-server -Xms64M -Xmx128M"
 jvmOverridden=
@@ -23,6 +22,9 @@ prefix=
 pCaseSensitive=
 p1337Numbers=
 p1337Letters=
+
+program=
+seeds=
 
 suffix=
 sCaseSensitive=
@@ -56,7 +58,7 @@ do
     # Each flag below takes a value and is refused when it is named without one: taken as
     # written, its value would be its own name.
     case "$key" in
-      jvm | jvmArgs | cf | checkFound | ld | logDelay | nt | numThreads | nk | numKeys | kf | keyFormat | o | outDir | p | prefix | s | suffix)
+      jvm | jvmArgs | cf | checkFound | ld | logDelay | nt | numThreads | nk | numKeys | kf | keyFormat | o | outDir | p | prefix | s | suffix | program | seeds)
         if [[ "$arg" != *=* ]]; then
           printf "'%s%s=VALUE' requires a value.\n" "--" "$key";
           exit 2;
@@ -144,6 +146,22 @@ do
             exit 2;
           ;;
         esac
+        ;;
+
+      program | seeds)
+        # The launch line splits values containing spaces into separate arguments.
+        if [[ "$val" =~ [[:space:]] ]]; then
+          printf "'%s%s' may not contain whitespace.\n" "--" "$key";
+          exit 2;
+        fi
+        if [[ "$key" == "program" ]]; then
+          program="$val"
+        else
+          seeds="$val"
+        fi
+        # A runtime built before this search existed does not have this class and fails to start,
+        # where it would ignore both values and search by the key's own address.
+        mainClass="software.sava.vanity.ProgramAddressEntrypoint"
         ;;
 
       s | suffix) suffix="$val";;
@@ -371,7 +389,7 @@ if [[ "$encrypt" == "true" && "$kdf" == "argon2id" && -z "$jvmOverridden" ]]; th
   printf "Sizing JVM heap to %sM for Argon2id (%s KB x %s thread(s) + 128M buffer).\n" "$heapMB" "$argon2MemoryKB" "$heapThreads";
 fi
 
-jvmArgs="$jvmArgs -D$moduleName.sigVerify=$sigVerify -D$moduleName.outDir=$outDir -D$moduleName.numThreads=$numThreads -D$moduleName.numKeys=$numKeys -D$moduleName.keyFormat=$keyFormat -D$moduleName.keyFileFormat=$keyFileFormat -D$moduleName.checkFound=$checkFound -D$moduleName.logDelay=$logDelay -D$moduleName.prefix=$prefix -D$moduleName.pCaseSensitive=$pCaseSensitive -D$moduleName.p1337Numbers=$p1337Numbers -D$moduleName.p1337Letters=$p1337Letters -D$moduleName.suffix=$suffix -D$moduleName.sCaseSensitive=$sCaseSensitive -D$moduleName.s1337Numbers=$s1337Numbers -D$moduleName.s1337Letters=$s1337Letters -m $moduleName/$mainClass"
+jvmArgs="$jvmArgs -D$moduleName.sigVerify=$sigVerify -D$moduleName.outDir=$outDir -D$moduleName.numThreads=$numThreads -D$moduleName.numKeys=$numKeys -D$moduleName.keyFormat=$keyFormat -D$moduleName.keyFileFormat=$keyFileFormat -D$moduleName.checkFound=$checkFound -D$moduleName.logDelay=$logDelay -D$moduleName.prefix=$prefix -D$moduleName.pCaseSensitive=$pCaseSensitive -D$moduleName.p1337Numbers=$p1337Numbers -D$moduleName.p1337Letters=$p1337Letters -D$moduleName.suffix=$suffix -D$moduleName.sCaseSensitive=$sCaseSensitive -D$moduleName.s1337Numbers=$s1337Numbers -D$moduleName.s1337Letters=$s1337Letters -D$moduleName.program=$program -D$moduleName.seeds=$seeds -m $moduleName/$mainClass"
 IFS=' ' read -r -a jvmArgsArray <<< "$jvmArgs"
 
 # Export the encryption password through an environment variable so the Java runtime

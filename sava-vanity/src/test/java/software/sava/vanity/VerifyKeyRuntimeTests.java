@@ -16,11 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -47,7 +43,8 @@ final class VerifyKeyRuntimeTests {
   private static final byte[] GARBAGE = "garbage".getBytes(StandardCharsets.UTF_8);
   private static final String TIMEOUT_PROPERTY = "sava.vanity.runtimeTimeoutSeconds";
   private static final Path IMAGE = Path.of(System.getProperty("sava.vanity.image",
-      LauncherHarness.PROJECT.resolve("build/images/sava-vanity").toString()));
+      LauncherHarness.PROJECT.resolve("build/images/sava-vanity").toString()
+  ));
   private static final Path JAVA = IMAGE.resolve("bin/java");
   private static final List<String> WRAPPER = List.of("/bin/bash", LauncherHarness.VERIFY_KEY.toString());
 
@@ -83,7 +80,8 @@ final class VerifyKeyRuntimeTests {
     Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwxr-xr-x"));
     RuntimeKeyFixture.main(new String[]{directory.toString()});
     assertEquals(ADDRESS + '\n', Files.readString(directory.resolve("expected-address.txt"), StandardCharsets.US_ASCII),
-        "Independent expected address did not match");
+        "Independent expected address did not match"
+    );
     try (final var files = Files.list(directory)) {
       for (final var file : files.sorted().toList()) {
         originals.put(file, Files.readAllBytes(file));
@@ -126,7 +124,8 @@ final class VerifyKeyRuntimeTests {
   private static Map<String, String> childEnvironment() {
     final var environment = new HashMap<String, String>();
     for (final var name : List.of("PATH", "HOME", "TMPDIR", "TERM", "XDG_RUNTIME_DIR",
-        "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH")) {
+        "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"
+    )) {
       final var value = System.getenv(name);
       if (value != null) {
         environment.put(name, value);
@@ -179,7 +178,10 @@ final class VerifyKeyRuntimeTests {
 
   /// Process output is deliberately left out of the failure messages: even public test
   /// passwords must not land in build logs if a console unexpectedly enables echo.
-  private static void assertVerification(final String label, final Result result, final boolean expectedSuccess, final String password) {
+  private static void assertVerification(final String label,
+                                         final Result result,
+                                         final boolean expectedSuccess,
+                                         final String password) {
     assertFalse(result.outputContains(password), label + ": password appeared in process output");
     for (final var variable : JVM_ENV) {
       assertFalse(result.outputContains("Picked up " + variable), label + ": JVM environment override produced a startup note");
@@ -188,10 +190,12 @@ final class VerifyKeyRuntimeTests {
     if (expectedSuccess) {
       assertTrue(result.status() == 0 && text.contains(PASS), label + ": expected verified PASS, got exit " + result.status());
       assertTrue(text.contains("both rejected a changed message") && !text.contains("FAIL:"),
-          label + ": signing-check evidence missing or contradicted");
+          label + ": signing-check evidence missing or contradicted"
+      );
     } else {
       assertTrue(result.status() == 1 && text.contains("FAIL:") && !text.contains("PASS:"),
-          label + ": expected verification failure, got exit " + result.status());
+          label + ": expected verification failure, got exit " + result.status()
+      );
     }
   }
 
@@ -202,10 +206,14 @@ final class VerifyKeyRuntimeTests {
   }
 
   /// Answers the real JDK console prompt through a pseudo-terminal.
-  private Result console(final List<String> command, final Map<String, String> childEnvironment, final String password, final String label)
+  private Result console(final List<String> command,
+                         final Map<String, String> childEnvironment,
+                         final String password,
+                         final String label)
       throws IOException, InterruptedException {
     final var result = Subprocess.runInTerminal(command, directory, childEnvironment, timeout, Terminal.ALL, PROMPT,
-        (password + '\n').getBytes(StandardCharsets.UTF_8));
+        (password + '\n').getBytes(StandardCharsets.UTF_8)
+    );
     assertTrue(result.promptAnswered(), label + ": the real console password prompt was not observed");
     return result;
   }
@@ -233,7 +241,8 @@ final class VerifyKeyRuntimeTests {
             }
             command.addAll(List.of("-e", PASSWORD_ENV + '=', "--mount",
                 "type=bind,source=" + path + ",target=/key.properties,readonly",
-                dockerImage, "-Xms64m", "-Xmx512m", "-m", MODULE, "/key.properties", testCase.expected()));
+                dockerImage, "-Xms64m", "-Xmx512m", "-m", MODULE, "/key.properties", testCase.expected()
+            ));
             if (testCase.legacy()) {
               command.add("--legacy-docker-password");
             }
@@ -278,10 +287,12 @@ final class VerifyKeyRuntimeTests {
     for (final var locale : new String[]{"C", "POSIX"}) {
       for (final var password : new String[]{"", UNICODE_PASSWORD}) {
         final var result = Subprocess.run(wrapperCommand(unicodeFixture(), ADDRESS), directory,
-            with(environment, Map.of("LC_ALL", locale, PASSWORD_ENV, password)), timeout, true);
+            with(environment, Map.of("LC_ALL", locale, PASSWORD_ENV, password)), timeout, true
+        );
         assertTrue(result.status() == 2 && result.outputContains("UTF-8")
                 && !result.outputContains("PASS:") && !result.outputContains(PROMPT.strip()),
-            locale + ": non-UTF-8 local input was not rejected before password use, exit " + result.status());
+            locale + ": non-UTF-8 local input was not rejected before password use, exit " + result.status()
+        );
         assertFalse(result.outputContains(UNICODE_PASSWORD), locale + ": locale rejection exposed the synthetic password");
       }
     }
@@ -289,24 +300,30 @@ final class VerifyKeyRuntimeTests {
 
   /// The launchers themselves refuse the locale before anything else runs, so the wrappers are not
   /// the only guard: a direct run of the image under C or POSIX exits 2 with the UTF-8 line, for the
-  /// verifier and the generator alike, whether the password is in the environment or would have to
-  /// be prompted for (there is no console here, so a launcher that looked for one first would exit
-  /// 1 instead), with the password neither used nor echoed.
+  /// verifier and both of the generator's main classes, whether the password is in the environment
+  /// or would have to be prompted for (there is no console here, so a launcher that looked for one
+  /// first would exit 1 instead), with the password neither used nor echoed.
   @Test
   void launchersRefuseNonUtf8NativeEncodingBeforeAnythingElse() throws Exception {
     final var verifier = List.of(JAVA.toString(), "-m", MODULE, unicodeFixture().toString(), ADDRESS);
     final var generator = List.of(JAVA.toString(), "-Dsoftware.sava.vanity.encrypt=true",
-        "-m", "software.sava.vanity/software.sava.vanity.Entrypoint");
+        "-m", "software.sava.vanity/software.sava.vanity.Entrypoint"
+    );
+    final var byProgramAddress = List.of(JAVA.toString(), "-Dsoftware.sava.vanity.encrypt=true",
+        "-m", "software.sava.vanity/software.sava.vanity.ProgramAddressEntrypoint"
+    );
     for (final var locale : new String[]{"C", "POSIX"}) {
       for (final var password : new String[]{"", UNICODE_PASSWORD}) {
-        for (final var command : List.of(verifier, generator)) {
+        for (final var command : List.of(verifier, generator, byProgramAddress)) {
           final var label = locale + ' ' + (password.isEmpty() ? "console" : "environment") + ' ' + command.getLast();
           final var result = Subprocess.run(command, directory,
-              with(environment, Map.of("LC_ALL", locale, PASSWORD_ENV, password)), timeout, true);
+              with(environment, Map.of("LC_ALL", locale, PASSWORD_ENV, password)), timeout, true
+          );
           assertTrue(result.status() == 2 && result.outputContains("UTF-8")
                   && !result.outputContains("PASS:") && !result.outputContains(PROMPT.strip())
                   && !result.outputContains("Enter encryption password:"),
-              label + ": the launcher did not refuse the locale first, exit " + result.status());
+              label + ": the launcher did not refuse the locale first, exit " + result.status()
+          );
           assertFalse(result.outputContains(UNICODE_PASSWORD), label + ": locale rejection exposed the synthetic password");
         }
       }
@@ -323,9 +340,11 @@ final class VerifyKeyRuntimeTests {
     cases.put(List.of("--jvm=-Xmx1k"), 1);
     for (final var entry : cases.entrySet()) {
       final var result = Subprocess.run(wrapperCommand(unicodeFixture(), ADDRESS, entry.getKey().toArray(String[]::new)), directory,
-          with(environment, Map.of(PASSWORD_ENV, UNICODE_PASSWORD)), timeout, true);
+          with(environment, Map.of(PASSWORD_ENV, UNICODE_PASSWORD)), timeout, true
+      );
       assertTrue(result.status() == entry.getValue() && !result.outputContains("PASS:"),
-          entry.getKey() + ": invalid heap settings did not fail with the documented status, exit " + result.status());
+          entry.getKey() + ": invalid heap settings did not fail with the documented status, exit " + result.status()
+      );
       assertFalse(result.outputContains(UNICODE_PASSWORD), entry.getKey() + ": heap rejection exposed the synthetic password");
     }
   }
@@ -370,7 +389,8 @@ final class VerifyKeyRuntimeTests {
     // The image's UTF-8 locale is independent of the Docker client's host locale.
     for (final var locale : new String[]{"C", "POSIX"}) {
       final var result = Subprocess.run(wrapperCommand(unicodeFixture(), ADDRESS, "--dockerImage=" + dockerImage), directory,
-          with(environment, Map.of("LC_ALL", locale, PASSWORD_ENV, UNICODE_PASSWORD)), timeout, true);
+          with(environment, Map.of("LC_ALL", locale, PASSWORD_ENV, UNICODE_PASSWORD)), timeout, true
+      );
       assertVerification("Docker from non-UTF-8 host " + locale, result, true, UNICODE_PASSWORD);
     }
   }

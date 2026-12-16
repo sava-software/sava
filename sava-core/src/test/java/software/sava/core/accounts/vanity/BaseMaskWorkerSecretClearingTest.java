@@ -1,26 +1,23 @@
 package software.sava.core.accounts.vanity;
 
 import org.junit.jupiter.api.Test;
+import software.sava.core.accounts.PublicKey;
 import software.sava.core.crypto.RecordingSha512;
 
 import java.lang.reflect.Field;
 import java.security.DigestException;
-import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 final class BaseMaskWorkerSecretClearingTest {
 
-  private static byte[] secretField(final BaseMaskWorker worker, final String name) throws ReflectiveOperationException {
+  private static byte[] secretField(final BaseMaskWorker worker,
+                                    final String name) throws ReflectiveOperationException {
     final Field field = BaseMaskWorker.class.getDeclaredField(name);
     field.setAccessible(true);
     return (byte[]) field.get(worker);
@@ -115,5 +112,36 @@ final class BaseMaskWorkerSecretClearingTest {
     assertArrayEquals(new byte[64], secretField(exhausted, "mutableKeyPair"));
     // the search for a tail of eight characters leaves the last key partly encoded in this array
     assertArrayEquals(new byte[32], secretField(exhausted, "mutablePublicKey"));
+  }
+
+  /// [ProgramAddressWorker] has its own `run` and `finally`.
+  @Test
+  void programAddressWorkerSecretsClearedAfterFindingAndAfterExhaustingItsCap() throws ReflectiveOperationException {
+    final var program = PublicKey.fromBase58Encoded("Ed255nx6SsXdu34c2k3tJV8qcitpg2CHbW1bmPNLpsDm");
+    final var results = new ArrayBlockingQueue<Result>(1);
+    final var finder = new ProgramAddressWorker(
+        null, null, new FixedSeedSecureRandom(FixedSeedSecureRandom.SEEDS[0], 64), null, null, null, false,
+        program, List.of(), List.of(), null, AddressMatcher.create(null, null),
+        1, new AtomicInteger(0), new AtomicLong(0), results, 16, 64
+    );
+    finder.run();
+    final var result = results.poll();
+    assertNotNull(result, "with nothing to match, a key is found within the cap");
+    assertFalse(Arrays.equals(new byte[32], Arrays.copyOf(result.keyPair(), 32)));
+    assertArrayEquals(new byte[32], secretField(finder, "privateKey"));
+    assertArrayEquals(new byte[64], secretField(finder, "mutableKeyPair"));
+
+    final var unsatisfiable = Subsequence.create("savasava", true, false, false);
+    final var entropy = new FixedSeedSecureRandom(FixedSeedSecureRandom.SEEDS[0], 32);
+    final var exhausted = new ProgramAddressWorker(
+        null, null, entropy, null, null, null, false,
+        program, List.of(), List.of(), unsatisfiable, AddressMatcher.create(unsatisfiable, null),
+        1, new AtomicInteger(0), new AtomicLong(0), results, 16, 16
+    );
+    exhausted.run();
+    assertTrue(results.isEmpty());
+    assertEquals(16, entropy.draws(), "the search ended at its cap");
+    assertArrayEquals(new byte[32], secretField(exhausted, "privateKey"));
+    assertArrayEquals(new byte[64], secretField(exhausted, "mutableKeyPair"));
   }
 }

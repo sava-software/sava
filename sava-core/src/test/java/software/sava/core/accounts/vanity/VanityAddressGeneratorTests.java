@@ -2,9 +2,16 @@ package software.sava.core.accounts.vanity;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.Signer;
+import software.sava.core.crypto.Hash;
+import software.sava.core.encoding.Base58;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -12,8 +19,14 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
+import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -137,7 +150,8 @@ final class VanityAddressGeneratorTests {
     assertEquals(derived, result.publicKey());
     assertEquals(PublicKey.readPubKey(keyPair, 32), result.publicKey());
     assertTrue(result.durationMillis() >= 0 && result.durationMillis() < Duration.ofDays(1).toMillis(),
-        "implausible search duration: " + result.durationMillis());
+        "implausible search duration: " + result.durationMillis()
+    );
     return result.publicKey().toBase58();
   }
 
@@ -237,7 +251,8 @@ final class VanityAddressGeneratorTests {
     final var executor = new InlineExecutor(true);
 
     assertThrows(IllegalArgumentException.class,
-        () -> create(factory, executor, 1, null, null, Integer.MAX_VALUE + 1L, 1));
+        () -> create(factory, executor, 1, null, null, Integer.MAX_VALUE + 1L, 1)
+    );
     assertTrue(factory.created.isEmpty());
     assertTrue(executor.submitted.isEmpty());
   }
@@ -302,5 +317,264 @@ final class VanityAddressGeneratorTests {
     assertEquals(strongAlgorithm, first.getAlgorithm());
     assertEquals(strongAlgorithm, second.getAlgorithm());
     assertNotSame(first, second);
+  }
+
+  private static final PublicKey PROGRAM = PublicKey.fromBase58Encoded("Ed255nx6SsXdu34c2k3tJV8qcitpg2CHbW1bmPNLpsDm");
+  private static final byte[] SEED = "programmatic-signer".getBytes(US_ASCII);
+
+  private record Derived(PublicKey key, String address, int bump) {
+  }
+
+  private static List<Derived> derive(final int numKeys,
+                                      final List<byte[]> seedsBeforeKey,
+                                      final List<byte[]> seedsAfterKey) {
+    return derive(0, numKeys, seedsBeforeKey, seedsAfterKey);
+  }
+
+  private static List<Derived> derive(final int worker,
+                                      final int numKeys,
+                                      final List<byte[]> seedsBeforeKey,
+                                      final List<byte[]> seedsAfterKey) {
+    final var secureRandom = new FixedSeedSecureRandom(FixedSeedSecureRandom.SEEDS[worker]);
+    final var derived = new ArrayList<Derived>(numKeys);
+    for (int i = 0; i < numKeys; ++i) {
+      final byte[] privateKey = new byte[32];
+      secureRandom.nextBytes(privateKey);
+      final var key = Signer.createFromPrivateKey(privateKey).publicKey();
+      final var seeds = new ArrayList<>(seedsBeforeKey);
+      seeds.add(key.toByteArray());
+      seeds.addAll(seedsAfterKey);
+      final var address = PublicKey.findProgramAddress(seeds, PROGRAM);
+      derived.add(new Derived(key, address.publicKey().toBase58(), address.nonce()));
+    }
+    return derived;
+  }
+
+  /// One worker's search over its first `numKeys` keys, every match queued.
+  private static List<PublicKey> search(final int numKeys,
+                                        final List<byte[]> seedsBeforeKey,
+                                        final List<byte[]> seedsAfterKey,
+                                        final Subsequence beginsWith,
+                                        final Subsequence endsWith) throws InterruptedException {
+    final var factory = new SeededFactory(numKeys);
+    final var executor = new InlineExecutor(true);
+    final var generator = VanityAddressGenerator.createGenerator(
+        null, null, factory, null, null, null, false,
+        executor, 1, PROGRAM, seedsBeforeKey, seedsAfterKey, beginsWith, endsWith, Integer.MAX_VALUE, numKeys, numKeys
+    );
+    final var worker = assertInstanceOf(ProgramAddressWorker.class, executor.submitted.getFirst());
+    assertSame(factory.created.getFirst(), worker.secureRandom());
+    assertEquals(numKeys, factory.draws());
+    assertEquals(numKeys, generator.numSearched());
+    final var results = drain(generator);
+    assertEquals(results.size(), generator.numFound());
+    final var keys = new ArrayList<PublicKey>(results.size());
+    for (final var result : results) {
+      assertGenuine(result);
+      keys.add(result.publicKey());
+    }
+    return keys;
+  }
+
+  /// The lowest of the eight bumps a worker hashes for a key.
+  private static final int LOWEST_BUMP = 248;
+
+  private static List<PublicKey> matching(final List<Derived> derived, final Predicate<String> matches) {
+    return derived.stream()
+        .filter(key -> key.bump >= LOWEST_BUMP && matches.test(key.address))
+        .map(Derived::key)
+        .toList();
+  }
+
+  /// A program address before its bump is settled; the key's address is the one at its bump.
+  private static String hashed(final List<byte[]> seedsBeforeKey,
+                               final PublicKey key,
+                               final List<byte[]> seedsAfterKey,
+                               final int bump) {
+    final var preimage = new ByteArrayOutputStream();
+    seedsBeforeKey.forEach(preimage::writeBytes);
+    preimage.writeBytes(key.toByteArray());
+    seedsAfterKey.forEach(preimage::writeBytes);
+    preimage.write(bump);
+    preimage.writeBytes(PROGRAM.toByteArray());
+    preimage.writeBytes("ProgramDerivedAddress".getBytes(US_ASCII));
+    return Base58.encode(Hash.sha256(preimage.toByteArray()));
+  }
+
+  /// The key's seed is first, last and between others, so each layout of the hashed bytes is
+  /// derived.
+  @Test
+  @Timeout(120)
+  void aSearchByProgramAddressFindsTheKeysWhoseAddressMatches() throws InterruptedException {
+    final int numKeys = 3_000;
+    final var other = new byte[]{1, 2, 3};
+
+    var derived = derive(numKeys, List.of(SEED), List.of());
+    var expected = matching(derived, address -> address.startsWith("A"));
+    assertTrue(expected.size() > 100);
+    for (final var key : derived) {
+      assertEquals(key.address, hashed(List.of(SEED), key.key, List.of(), key.bump));
+    }
+    // A matching hash above the key's bump is on the curve. One below it is not its address either.
+    assertTrue(derived.stream().anyMatch(key -> !key.address.startsWith("A") && IntStream.range(key.bump + 1, 256)
+        .anyMatch(bump -> hashed(List.of(SEED), key.key, List.of(), bump).startsWith("A"))));
+    assertTrue(derived.stream().anyMatch(key -> !key.address.startsWith("A") && IntStream.range(LOWEST_BUMP, key.bump)
+        .anyMatch(bump -> hashed(List.of(SEED), key.key, List.of(), bump).startsWith("A"))));
+    assertEquals(expected, search(numKeys, List.of(SEED), List.of(), Subsequence.create("A", true, false, false), null));
+
+    derived = derive(numKeys, List.of(), List.of(other));
+    expected = matching(derived, address -> address.endsWith("z") || address.endsWith("Z"));
+    assertTrue(expected.size() > 50);
+    assertEquals(expected, search(numKeys, List.of(), List.of(other), null, Subsequence.create("z", false, false, false)));
+
+    derived = derive(numKeys, List.of(SEED, other), List.of(PROGRAM.toByteArray(), other));
+    expected = matching(derived, address -> address.startsWith("A") && address.endsWith("z"));
+    assertFalse(expected.isEmpty());
+    assertEquals(expected, search(
+            numKeys, List.of(SEED, other), List.of(PROGRAM.toByteArray(), other),
+            Subsequence.create("A", true, false, false), Subsequence.create("z", true, false, false)
+        )
+    );
+  }
+
+  /// Without a search term, every key at or above the lowest hashed bump is found.
+  @Test
+  @Timeout(120)
+  void aKeyWhoseAddressLiesBelowTheHashedBumpsIsNotFound() throws InterruptedException {
+    final int numKeys = 3_000;
+    final var derived = derive(numKeys, List.of(SEED), List.of());
+    assertTrue(derived.stream().anyMatch(key -> key.bump == LOWEST_BUMP));
+    assertTrue(derived.stream().anyMatch(key -> key.bump == LOWEST_BUMP - 1));
+    assertTrue(derived.stream().anyMatch(key -> key.bump < LOWEST_BUMP - 1));
+
+    assertEquals(matching(derived, _ -> true), search(numKeys, List.of(SEED), List.of(), null, null));
+  }
+
+  @Test
+  @Timeout(60)
+  void aSearchByProgramAddressEndsOnceFindKeysAreFound() throws InterruptedException {
+    final var first = derive(2, List.of(SEED), List.of());
+    assertTrue(first.stream().allMatch(key -> key.bump >= LOWEST_BUMP));
+    final var factory = new SeededFactory(2 * CHECK_FOUND);
+    final var executor = new InlineExecutor(true);
+
+    final var generator = VanityAddressGenerator.createGenerator(
+        null, null, factory, null, null, null, false,
+        executor, 1, PROGRAM, List.of(SEED), List.of(), null, null, 2, CHECK_FOUND, 2 * CHECK_FOUND
+    );
+
+    assertEquals(2, generator.numFound());
+    assertEquals(2, factory.draws());
+    assertEquals(2, generator.numSearched());
+    assertEquals(first.stream().map(Derived::key).toList(), drain(generator).stream().map(Result::publicKey).toList());
+  }
+
+  /// The queue holds a stretch of results for each worker.
+  @Test
+  @Timeout(60)
+  void eachThreadSearchesByProgramAddressFromItsOwnSource() throws InterruptedException {
+    final var expected = new ArrayList<PublicKey>();
+    for (int worker = 0; worker < 2; ++worker) {
+      for (final var key : derive(worker, 2, List.of(SEED), List.of())) {
+        assertTrue(key.bump >= LOWEST_BUMP);
+        expected.add(key.key);
+      }
+    }
+    final var factory = new SeededFactory(4);
+    final var executor = new InlineExecutor(true);
+
+    final var generator = VanityAddressGenerator.createGenerator(
+        null, null, factory, null, null, null, false,
+        executor, 2, PROGRAM, List.of(SEED), List.of(), null, null, 5, 2, 2
+    );
+
+    assertEquals(2, executor.submitted.size());
+    assertNotSame(factory.created.get(0), factory.created.get(1));
+    assertEquals(4, generator.numFound());
+    assertEquals(expected, drain(generator).stream().map(Result::publicKey).toList());
+  }
+
+  @Test
+  @Timeout(60)
+  void aWorkerStopsAtTheEndOfAStretchOnceAnotherHasFoundTheKeys() {
+    final var beginsWith = Subsequence.create("savasava", true, false, false);
+    final var secureRandom = new FixedSeedSecureRandom(FixedSeedSecureRandom.SEEDS[0], 2 * CHECK_FOUND);
+    final var searched = new AtomicLong();
+    final var worker = new ProgramAddressWorker(
+        null, null, secureRandom, null, null, null, false,
+        PROGRAM, List.of(SEED), List.of(), beginsWith, AddressMatcher.create(beginsWith, null),
+        1, new AtomicInteger(1), searched, new ArrayBlockingQueue<>(1), CHECK_FOUND, MAX_SEARCHES
+    );
+
+    worker.run();
+
+    assertEquals(CHECK_FOUND, secureRandom.draws());
+    assertEquals(CHECK_FOUND, searched.get());
+  }
+
+  /// Seeds are refused as [PublicKey#findProgramAddress] refuses them, the key's included.
+  @Test
+  void seedsFindProgramAddressRefusesAreRefusedBeforeAnyWorkerStarts() {
+    final var factory = new SeededFactory(0);
+    final var executor = new InlineExecutor(true);
+    final var fifteen = new ArrayList<byte[]>();
+    for (int i = 0; i < PublicKey.MAX_SEEDS - 1; ++i) {
+      fifteen.add(new byte[]{(byte) i});
+    }
+    for (final var seeds : List.of(
+        List.of(new byte[PublicKey.MAX_SEED_LENGTH + 1]),
+        fifteen
+    )) {
+      assertThrows(IllegalArgumentException.class, () -> VanityAddressGenerator.createGenerator(
+              null, null, factory, null, null, null, false,
+              executor, 1, PROGRAM, seeds, List.of(), null, null, 1, CHECK_FOUND, 1
+          )
+      );
+      assertThrows(IllegalArgumentException.class, () -> VanityAddressGenerator.createGenerator(
+              null, null, factory, null, null, null, false,
+              executor, 1, PROGRAM, List.of(), seeds, null, null, 1, CHECK_FOUND, 1
+          )
+      );
+    }
+    assertThrows(IllegalArgumentException.class, () -> VanityAddressGenerator.createGenerator(
+            null, null, factory, null, null, null, false,
+            executor, 1, PROGRAM, List.of(), List.of(), null, null, Integer.MAX_VALUE + 1L, CHECK_FOUND, 1
+        )
+    );
+    final var foreign = AddressMatcherTests.foreign(Subsequence.create("A", true, false, false));
+    assertThrows(IllegalArgumentException.class, () -> VanityAddressGenerator.createGenerator(
+            null, null, factory, null, null, null, false,
+            executor, 1, PROGRAM, List.of(), List.of(), foreign, null, 1, CHECK_FOUND, 1
+        )
+    );
+    assertThrows(IllegalArgumentException.class, () -> VanityAddressGenerator.createGenerator(
+            null, null, factory, null, null, null, false,
+            executor, 1, PROGRAM, List.of(), List.of(), null, foreign, 1, CHECK_FOUND, 1
+        )
+    );
+    assertTrue(factory.created.isEmpty());
+    assertTrue(executor.submitted.isEmpty());
+  }
+
+  /// The search is capped at the key it is to find, so one that misses it finds nothing.
+  @Test
+  @Timeout(60)
+  void aKeyFoundByItsProgramAddressIsSavedUnderItsOwn(@TempDir final Path keyPath) throws InterruptedException, IOException {
+    final var expected = matching(derive(200, List.of(SEED), List.of()), address -> address.startsWith("A")).getFirst();
+    final int attempts = 1 + derive(200, List.of(SEED), List.of()).stream().map(Derived::key).toList().indexOf(expected);
+    final var factory = new SeededFactory(attempts);
+    final var executor = new InlineExecutor(true);
+    final var generator = VanityAddressGenerator.createGenerator(
+        keyPath, null, factory, PrivateKeyEncoding.base58KeyPair, KeyFileFormat.json, null, true,
+        executor, 1, PROGRAM, List.of(SEED), List.of(), Subsequence.create("A", true, false, false), null, 1, CHECK_FOUND, attempts
+    );
+    final var results = drain(generator);
+    assertEquals(1, results.size());
+    final var key = results.getFirst().publicKey();
+    assertEquals(expected, key);
+    assertEquals(attempts, factory.draws());
+    try (final var files = Files.list(keyPath)) {
+      assertEquals(List.of(key.toBase58() + ".json"), files.map(file -> file.getFileName().toString()).toList());
+    }
   }
 }

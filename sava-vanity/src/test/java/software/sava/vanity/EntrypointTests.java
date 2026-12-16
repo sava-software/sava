@@ -13,25 +13,18 @@ import software.sava.core.accounts.vanity.Result;
 import software.sava.core.accounts.vanity.Subsequence;
 import software.sava.core.accounts.vanity.VanityAddressGenerator;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.OutputStream;
-import java.io.PrintStream;
-import java.io.Reader;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Properties;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -187,12 +180,14 @@ final class EntrypointTests {
   @Test
   void readKeyPathRequiresAnOutputDirectory() {
     final var ex = assertThrows(IllegalStateException.class,
-        () -> Entrypoint.readKeyPath(MODULE, null, null));
+        () -> Entrypoint.readKeyPath(MODULE, null, null)
+    );
     assertTrue(ex.getMessage().contains("outDir"), ex.getMessage());
 
     property("outDir", "  ");
     final var blank = assertThrows(IllegalStateException.class,
-        () -> Entrypoint.readKeyPath(MODULE, null, null));
+        () -> Entrypoint.readKeyPath(MODULE, null, null)
+    );
     assertTrue(blank.getMessage().contains("output directory"), blank.getMessage());
   }
 
@@ -332,7 +327,7 @@ final class EntrypointTests {
   void runRequiresAPrefixOrSuffixBeforeWritingAnything(@TempDir final Path tempDir) {
     final var outDir = tempDir.resolve("keys");
     quickSearch(outDir);
-    final var ex = assertThrows(IllegalStateException.class, () -> captureOut(() -> Entrypoint.run(MODULE, null)));
+    final var ex = assertThrows(IllegalStateException.class, () -> captureOut(() -> Entrypoint.run(MODULE, null, false)));
     assertEquals("Must configure a prefix or suffix.", ex.getMessage());
     assertFalse(Files.exists(outDir), "nothing may be written without a search term");
   }
@@ -345,11 +340,12 @@ final class EntrypointTests {
     property("prefix", "a");
     property("numKeys", "2");
 
-    final var out = captureOut(() -> Entrypoint.run(MODULE, null));
+    final var out = captureOut(() -> Entrypoint.run(MODULE, null, false));
 
     final var pattern = defaultPattern("a");
     assertTrue(out.startsWith("Character options for prefix:" + System.lineSeparator()
-        + pattern.charOptionsTable() + System.lineSeparator()), out);
+        + pattern.charOptionsTable() + System.lineSeparator()), out
+    );
     assertTrue(out.contains(header("1 thread", "2 keys", pattern.numCombinations(), "a...")), out);
     final var accounts = foundAccounts(out);
     assertEquals(2, accounts.size(), out);
@@ -370,7 +366,7 @@ final class EntrypointTests {
     quickSearch(tempDir);
     property("suffix", "a");
 
-    final var out = captureOut(() -> Entrypoint.run(MODULE, null));
+    final var out = captureOut(() -> Entrypoint.run(MODULE, null, false));
 
     final var pattern = defaultPattern("a");
     assertTrue(out.startsWith("Character options for suffix:" + System.lineSeparator()), out);
@@ -391,7 +387,7 @@ final class EntrypointTests {
     property("prefix", "a");
     property("suffix", "b");
 
-    final var out = captureOut(() -> Entrypoint.run(MODULE, null));
+    final var out = captureOut(() -> Entrypoint.run(MODULE, null, false));
 
     final long combinations = (long) defaultPattern("a").numCombinations() * defaultPattern("b").numCombinations();
     assertTrue(out.contains(header("1 thread", "1 key", combinations, "a...b")), out);
@@ -409,7 +405,7 @@ final class EntrypointTests {
     property("keyFormat", "base58PrivateKey");
     property("keyFileFormat", "json");
 
-    final var out = captureOut(() -> Entrypoint.run(MODULE, null));
+    final var out = captureOut(() -> Entrypoint.run(MODULE, null, false));
 
     final var account = foundAccounts(out).getFirst();
     final var json = Files.readString(tempDir.resolve("_a").resolve(account + ".json"));
@@ -427,7 +423,7 @@ final class EntrypointTests {
     property("keyFileFormat", " ");
     property("kdf", " ");
 
-    final var out = captureOut(() -> Entrypoint.run(MODULE, null));
+    final var out = captureOut(() -> Entrypoint.run(MODULE, null, false));
 
     final var account = foundAccounts(out).getFirst();
     final var key = load(tempDir.resolve("_a").resolve(account + ".properties"));
@@ -444,7 +440,7 @@ final class EntrypointTests {
     property("numThreads", "");
     property("suffix", "a");
 
-    final var out = captureOut(() -> Entrypoint.run(MODULE, null));
+    final var out = captureOut(() -> Entrypoint.run(MODULE, null, false));
 
     final int threads = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
     final var expected = threads == 1 ? "1 thread" : threads + " threads";
@@ -454,13 +450,13 @@ final class EntrypointTests {
   private void assertKdfRefused(final Path tempDir, final Class<? extends Throwable> type) {
     quickSearch(tempDir);
     property("suffix", "a");
-    assertThrows(type, () -> captureOut(() -> Entrypoint.run(MODULE, null)));
+    assertThrows(type, () -> captureOut(() -> Entrypoint.run(MODULE, null, false)));
   }
 
   private void assertKdfAccepted(final Path tempDir) throws Throwable {
     quickSearch(tempDir);
     property("suffix", "a");
-    final var out = captureOut(() -> Entrypoint.run(MODULE, null));
+    final var out = captureOut(() -> Entrypoint.run(MODULE, null, false));
     assertEquals(1, foundAccounts(out).size(), out);
   }
 
@@ -553,7 +549,7 @@ final class EntrypointTests {
     property("suffix", "a");
     property("kdfIterations", "500000");
 
-    final var out = captureOut(() -> Entrypoint.run(MODULE, "launcher-test-password".toCharArray()));
+    final var out = captureOut(() -> Entrypoint.run(MODULE, "launcher-test-password".toCharArray(), false));
 
     final var account = foundAccounts(out).getFirst();
     final var key = load(tempDir.resolve("_a").resolve(account + ".properties"));
@@ -618,14 +614,174 @@ final class EntrypointTests {
     final var generator = new Scripted(null, null, first, null, second);
     final LongSupplier clock = () -> 1_000_000_007L + generator.timeouts.size() * 40_500_000_000L;
 
-    final var out = captureOut(() -> Entrypoint.report(generator, 7, 3, 4, 2, clock));
+    final var out = captureOut(() -> Entrypoint.report(generator, null, 7, 3, 4, 2, clock));
 
     assertEquals(progress(0, 8, 20, "40S")
         + progress(0, 16, 28, "1M21S")
         + "Found account [" + first.publicKey() + "] in 2S\n"
         + progress(1, 32, 44, "2M42S")
-        + "Found account [" + second.publicKey() + "] in 1M1S\n", out);
+        + "Found account [" + second.publicKey() + "] in 1M1S\n", out
+    );
     assertEquals(List.of(7L, 7L, 7L, 7L, 7L), generator.timeouts);
+  }
+
+  private static final String PROGRAM = "Ed255nx6SsXdu34c2k3tJV8qcitpg2CHbW1bmPNLpsDm";
+  private static final String COLD_KEY = "CoLdbXsasikBa1rB1ynf4GcGzuH2521vPGiwxnr2Z6D5";
+
+  /// Seeds use the Solana CLI's notation, with `key` where the generated key's address goes.
+  @Test
+  @ResourceLock(Resources.SYSTEM_OUT)
+  void theSeedsAreReadOnEitherSideOfTheKey() throws Throwable {
+    final var seeds = "string:programmatic-signer,hex:0aFF,string:a:b,key,pubkey:" + COLD_KEY + ",string:,string:\u00e9";
+    property("program", ' ' + PROGRAM + ' ');
+    property("seeds", seeds);
+    final Entrypoint.ProgramAddress[] read = new Entrypoint.ProgramAddress[1];
+    final var out = captureOut(() -> read[0] = Entrypoint.programAddress(MODULE));
+    assertEquals(
+        "Matching the address program " + PROGRAM + " derives from the seeds " + seeds + System.lineSeparator(),
+        out
+    );
+    assertEquals(PublicKey.fromBase58Encoded(PROGRAM), read[0].programId());
+    assertEquals(3, read[0].seedsBeforeKey().size());
+    assertArrayEquals("programmatic-signer".getBytes(StandardCharsets.US_ASCII), read[0].seedsBeforeKey().getFirst());
+    assertArrayEquals(new byte[]{0x0a, (byte) 0xff}, read[0].seedsBeforeKey().get(1));
+    assertArrayEquals(new byte[]{'a', ':', 'b'}, read[0].seedsBeforeKey().getLast());
+    assertEquals(3, read[0].seedsAfterKey().size());
+    assertArrayEquals(PublicKey.fromBase58Encoded(COLD_KEY).toByteArray(), read[0].seedsAfterKey().getFirst());
+    assertEquals(0, read[0].seedsAfterKey().get(1).length);
+    assertArrayEquals(new byte[]{(byte) 0xc3, (byte) 0xa9}, read[0].seedsAfterKey().getLast());
+
+    property("seeds", "key");
+    captureOut(() -> read[0] = Entrypoint.programAddress(MODULE));
+    assertTrue(read[0].seedsBeforeKey().isEmpty());
+    assertTrue(read[0].seedsAfterKey().isEmpty());
+  }
+
+  /// The expected address is `COLD_KEY`'s programmatic signer on devnet under Anza's Ed25519
+  /// Programmatic Signer.
+  @Test
+  @ResourceLock(Resources.SYSTEM_OUT)
+  void aKeysProgramAddressIsDerivedFromTheSeedsAroundIt() throws Throwable {
+    property("program", PROGRAM);
+    property("seeds", "string:programmatic-signer,key");
+    final Entrypoint.ProgramAddress[] read = new Entrypoint.ProgramAddress[1];
+    captureOut(() -> read[0] = Entrypoint.programAddress(MODULE));
+    final var coldKey = PublicKey.fromBase58Encoded(COLD_KEY);
+    final var derived = read[0].derive(coldKey);
+    assertEquals("9ZFa5G57tEe3hAgbvtpS43gJqqn1xm56uWNgVK1PY8SW", derived.publicKey().toBase58());
+    assertEquals(255, derived.nonce());
+
+    property("seeds", "hex:01,key,pubkey:" + PROGRAM + ",string:x");
+    final Entrypoint.ProgramAddress[] around = new Entrypoint.ProgramAddress[1];
+    captureOut(() -> around[0] = Entrypoint.programAddress(MODULE));
+    final var program = PublicKey.fromBase58Encoded(PROGRAM);
+    assertEquals(
+        PublicKey.findProgramAddress(List.of(new byte[]{1}, coldKey.toByteArray(), program.toByteArray(), new byte[]{'x'}), program).publicKey(),
+        around[0].derive(coldKey).publicKey()
+    );
+
+    final var result = new Result(coldKey, new byte[64], 2_500);
+    final var generator = new Scripted(result);
+    final var out = captureOut(() -> Entrypoint.report(generator, read[0], 7, 3, 4, 1, () -> 0L));
+    assertEquals(
+        "Found account [CoLdbXsasikBa1rB1ynf4GcGzuH2521vPGiwxnr2Z6D5] with program address"
+            + " [9ZFa5G57tEe3hAgbvtpS43gJqqn1xm56uWNgVK1PY8SW] and bump 255 in 2S\n",
+        out
+    );
+  }
+
+  @Test
+  @ResourceLock(Resources.SYSTEM_OUT)
+  void seedsThatCannotDeriveAnAddressAreRefused(@TempDir final Path tempDir) throws Throwable {
+    assertTrue(assertThrows(IllegalStateException.class, () -> Entrypoint.programAddress(MODULE)).getMessage().contains(".program"));
+    property("program", "  ");
+    property("seeds", "");
+    assertTrue(assertThrows(IllegalStateException.class, () -> Entrypoint.programAddress(MODULE)).getMessage().contains(".program"));
+    property("seeds", "key");
+    assertTrue(assertThrows(IllegalStateException.class, () -> Entrypoint.programAddress(MODULE)).getMessage().contains(".program"));
+    property("program", PROGRAM);
+    property("seeds", " ");
+    assertTrue(assertThrows(IllegalStateException.class, () -> Entrypoint.programAddress(MODULE)).getMessage().contains(".seeds"));
+
+    for (final var seeds : List.of("string:a", "string:a,string:b", "key,key", "key,string:a,key")) {
+      property("seeds", seeds);
+      final var out = captureOut(() -> assertThrows(IllegalStateException.class, () -> Entrypoint.programAddress(MODULE), seeds));
+      assertEquals("", out);
+    }
+    for (final var seeds : List.of(
+        "key,programmatic-signer", "key,utf8:a", "key,:a", "key,", ",key", "key,hex:0g", "Key",
+        "key,string:" + "a".repeat(33),
+        "key" + ",string:a".repeat(15)
+    )) {
+      property("seeds", seeds);
+      final var out = captureOut(() -> assertThrows(IllegalArgumentException.class, () -> Entrypoint.programAddress(MODULE), seeds));
+      assertEquals("", out);
+    }
+    property("seeds", "key" + ",string:a".repeat(14));
+    captureOut(() -> assertNotNull(Entrypoint.programAddress(MODULE)));
+
+    for (final var seed : List.of("pubkey:1", "pubkey:notbase58!", "hex:0aF")) {
+      property("seeds", "string:a,key," + seed);
+      final var refusal = assertThrows(IllegalArgumentException.class, () -> Entrypoint.programAddress(MODULE), seed);
+      assertTrue(refusal.getMessage().startsWith("The value of the seed '" + seed + "' cannot be read: "), refusal.getMessage());
+      assertNotNull(refusal.getCause());
+    }
+    property("seeds", "string:a,key,u8:1");
+    assertTrue(assertThrows(IllegalArgumentException.class, () -> Entrypoint.programAddress(MODULE))
+        .getMessage().startsWith("'u8:1' is not a seed: "));
+    property("seeds", "key");
+    property("program", " notbase58! ");
+    final var refusal = assertThrows(IllegalArgumentException.class, () -> Entrypoint.programAddress(MODULE));
+    assertTrue(refusal.getMessage().startsWith("The program's address 'notbase58!' cannot be read: "), refusal.getMessage());
+    property("program", PROGRAM);
+
+    final var outDir = tempDir.resolve("keys");
+    quickSearch(outDir);
+    property("prefix", "a");
+    property("seeds", "string:a");
+    assertThrows(IllegalStateException.class, () -> captureOut(() -> Entrypoint.run(MODULE, null, true)));
+    assertFalse(Files.exists(outDir), "nothing may be written for seeds that are refused");
+  }
+
+  @Test
+  @ResourceLock(Resources.SYSTEM_OUT)
+  @Timeout(120)
+  void runSearchesByProgramAddress(@TempDir final Path tempDir) throws Throwable {
+    quickSearch(tempDir);
+    property("prefix", "A");
+    property("pCaseSensitive", "true");
+    property("p1337Letters", "false");
+    property("numKeys", "2");
+    property("program", PROGRAM);
+    property("seeds", "string:programmatic-signer,key,pubkey:" + COLD_KEY);
+
+    final var out = captureOut(() -> Entrypoint.run(MODULE, null, true));
+
+    assertTrue(out.contains(
+            "Matching the address program " + PROGRAM + " derives from the seeds string:programmatic-signer,key,pubkey:"
+                + COLD_KEY + System.lineSeparator()
+        ), out
+    );
+    assertTrue(out.contains("\n1 thread searching for 2 keys against 1 Base58 character combination of A...\n\n"), out);
+    final var matcher = Pattern
+        .compile("^Found account \\[(\\w+)] with program address \\[(\\w+)] and bump (\\d+) in ", Pattern.MULTILINE)
+        .matcher(out);
+    final var program = PublicKey.fromBase58Encoded(PROGRAM);
+    final var seed = "programmatic-signer".getBytes(StandardCharsets.US_ASCII);
+    int found = 0;
+    while (matcher.find()) {
+      final var key = PublicKey.fromBase58Encoded(matcher.group(1));
+      final var derived = PublicKey.findProgramAddress(
+          List.of(seed, key.toByteArray(), PublicKey.fromBase58Encoded(COLD_KEY).toByteArray()), program
+      );
+      assertEquals(derived.publicKey().toBase58(), matcher.group(2));
+      assertEquals(derived.nonce(), Integer.parseInt(matcher.group(3)));
+      assertTrue(matcher.group(2).startsWith("A"), out);
+      assertEquals(matcher.group(1), load(tempDir.resolve("A_").resolve(matcher.group(1) + ".properties")).getProperty("pubKey"));
+      ++found;
+    }
+    assertEquals(2, found, out);
+    assertEquals(2, files(tempDir.resolve("A_")).size());
   }
 
   /// The launcher's entry point reads its properties under the module's name; without a search
@@ -635,13 +791,54 @@ final class EntrypointTests {
   void mainWithoutASearchTermRefusesToStart() {
     final var moduleName = Entrypoint.class.getModule().getName();
     assumeTrue(System.getProperty(moduleName + ".prefix") == null && System.getProperty(moduleName + ".suffix") == null
-        && System.getProperty(moduleName + ".encrypt") == null, "the launcher's own properties are set");
+        && System.getProperty(moduleName + ".encrypt") == null, "the launcher's own properties are set"
+    );
     final var original = System.getProperty(HostEncoding.PROPERTY);
     try {
       System.setProperty(HostEncoding.PROPERTY, "UTF-8");
       final var ex = assertThrows(IllegalStateException.class, Entrypoint::main);
       assertEquals("Must configure a prefix or suffix.", ex.getMessage());
     } finally {
+      if (original == null) {
+        System.clearProperty(HostEncoding.PROPERTY);
+      } else {
+        System.setProperty(HostEncoding.PROPERTY, original);
+      }
+    }
+  }
+
+  /// Each main class starts its own search. With a search term and nothing else, the search by
+  /// the key's own address gets as far as its output directory, and the search by program address
+  /// stops at its program.
+  @Test
+  @ResourceLock(Resources.SYSTEM_PROPERTIES)
+  @ResourceLock(Resources.SYSTEM_OUT)
+  void eachMainClassStartsItsOwnSearch() {
+    final var moduleName = Entrypoint.class.getModule().getName();
+    assumeTrue(
+        Stream.of("prefix", "suffix", "encrypt", "outDir", "program", "seeds")
+            .allMatch(property -> System.getProperty(moduleName + '.' + property) == null),
+        "the launcher's own properties are set"
+    );
+    final var original = System.getProperty(HostEncoding.PROPERTY);
+    try {
+      System.setProperty(HostEncoding.PROPERTY, "UTF-8");
+      System.setProperty(moduleName + ".prefix", "a");
+      final var byKey = assertThrows(IllegalStateException.class, () -> captureOut(Entrypoint::main));
+      assertEquals(
+          "An output directory is required so the generated keys are saved to disk; "
+              + "set the " + moduleName + ".outDir system property.",
+          byKey.getMessage()
+      );
+      final var byProgramAddress = assertThrows(
+          IllegalStateException.class, () -> captureOut(ProgramAddressEntrypoint::main)
+      );
+      assertEquals(
+          "A search by program address needs the program; set the " + moduleName + ".program system property.",
+          byProgramAddress.getMessage()
+      );
+    } finally {
+      System.clearProperty(moduleName + ".prefix");
       if (original == null) {
         System.clearProperty(HostEncoding.PROPERTY);
       } else {
@@ -749,7 +946,7 @@ final class EntrypointTests {
     final var err = new ByteArrayOutputStream();
 
     final int status = Entrypoint.run(
-        MODULE, "ISO-8859-1", () -> fail("a password was read"), new PrintStream(err, true, StandardCharsets.UTF_8)
+        MODULE, "ISO-8859-1", () -> fail("a password was read"), new PrintStream(err, true, StandardCharsets.UTF_8), false
     );
 
     assertEquals(2, status);
@@ -764,8 +961,9 @@ final class EntrypointTests {
     final var err = new ByteArrayOutputStream();
 
     final var ex = assertThrows(IllegalStateException.class, () -> captureOut(() -> Entrypoint.run(
-        MODULE, "ISO-8859-1", () -> null, new PrintStream(err, true, StandardCharsets.UTF_8)
-    )));
+            MODULE, "ISO-8859-1", () -> null, new PrintStream(err, true, StandardCharsets.UTF_8), false
+        ))
+    );
 
     assertEquals("Must configure a prefix or suffix.", ex.getMessage());
     assertEquals(0, err.size());
@@ -778,8 +976,9 @@ final class EntrypointTests {
     final char[] password = "wiped".toCharArray();
 
     assertThrows(IllegalStateException.class, () -> captureOut(() -> Entrypoint.run(
-        MODULE, "UTF-8", () -> password, new PrintStream(OutputStream.nullOutputStream())
-    )));
+            MODULE, "UTF-8", () -> password, new PrintStream(OutputStream.nullOutputStream()), false
+        ))
+    );
 
     assertArrayEquals(new char[5], password);
   }
@@ -801,7 +1000,7 @@ final class EntrypointTests {
     final int[] status = {-1};
 
     final var out = captureOut(() -> status[0] = Entrypoint.run(
-        MODULE, "UTF-8", () -> password, new PrintStream(OutputStream.nullOutputStream())
+        MODULE, "UTF-8", () -> password, new PrintStream(OutputStream.nullOutputStream()), false
     ));
 
     assertEquals(0, status[0]);
@@ -821,7 +1020,7 @@ final class EntrypointTests {
     property("prefix", " ");
     property("suffix", "a");
 
-    final var out = captureOut(() -> Entrypoint.run(MODULE, null));
+    final var out = captureOut(() -> Entrypoint.run(MODULE, null, false));
 
     assertTrue(out.startsWith("Character options for suffix:" + System.lineSeparator()), out);
     assertEquals(1, foundAccounts(out).size(), out);

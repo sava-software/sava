@@ -1,16 +1,22 @@
 package software.sava.vanity;
 
+import software.sava.core.accounts.ProgramDerivedAddress;
+import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.pbkdf.KeyDerivation;
 import software.sava.core.accounts.vanity.*;
 
 import java.io.IOException;
 import java.io.PrintStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -54,6 +60,79 @@ public final class Entrypoint {
     }
   }
 
+  /// A search by the address a program derives from a key, not by the key's own.
+  record ProgramAddress(PublicKey programId, List<byte[]> seedsBeforeKey, List<byte[]> seedsAfterKey) {
+
+    ProgramDerivedAddress derive(final PublicKey key) {
+      final var seeds = new ArrayList<byte[]>(seedsBeforeKey);
+      seeds.add(key.toByteArray());
+      seeds.addAll(seedsAfterKey);
+      return PublicKey.findProgramAddress(seeds, programId);
+    }
+  }
+
+  /// Reads the `program` and `seeds` properties. Seeds are comma-separated and written as the
+  /// Solana CLI writes them, `string:`, `pubkey:` or `hex:` before the value, with `key` alone
+  /// where the generated key's address goes.
+  static ProgramAddress programAddress(final String moduleName) {
+    final var program = System.getProperty(moduleName + ".program");
+    if (program == null || program.isBlank()) {
+      throw new IllegalStateException(
+          "A search by program address needs the program; set the " + moduleName + ".program system property."
+      );
+    }
+    final var seeds = System.getProperty(moduleName + ".seeds");
+    if (seeds == null || seeds.isBlank()) {
+      throw new IllegalStateException(
+          "A search by program address needs the seeds of the address; set the " + moduleName + ".seeds system property."
+      );
+    }
+    final var seedsBeforeKey = new ArrayList<byte[]>();
+    final var seedsAfterKey = new ArrayList<byte[]>();
+    var side = seedsBeforeKey;
+    for (final var seed : seeds.split(",", -1)) {
+      if (seed.equals("key")) {
+        if (side == seedsAfterKey) {
+          throw new IllegalStateException("The seeds name the generated key more than once.");
+        }
+        side = seedsAfterKey;
+      } else {
+        final int colon = seed.indexOf(':');
+        final var value = seed.substring(colon + 1);
+        final byte[] bytes;
+        try {
+          bytes = switch (seed.substring(0, Math.max(colon, 0))) {
+            case "string" -> value.getBytes(StandardCharsets.UTF_8);
+            case "pubkey" -> PublicKey.fromBase58Encoded(value).toByteArray();
+            case "hex" -> HexFormat.of().parseHex(value);
+            default -> null;
+          };
+        } catch (final IllegalArgumentException e) {
+          throw new IllegalArgumentException("The value of the seed '" + seed + "' cannot be read: " + e.getMessage(), e);
+        }
+        if (bytes == null) {
+          throw new IllegalArgumentException(
+              "'" + seed + "' is not a seed: write string:, pubkey: or hex: before its value, or key for the generated key."
+          );
+        }
+        side.add(bytes);
+      }
+    }
+    if (side == seedsBeforeKey) {
+      throw new IllegalStateException("The seeds do not name the generated key; give key as one of them.");
+    }
+    final PublicKey programId;
+    try {
+      programId = PublicKey.fromBase58Encoded(program.strip());
+    } catch (final IllegalArgumentException e) {
+      throw new IllegalArgumentException("The program's address '" + program.strip() + "' cannot be read: " + e.getMessage(), e);
+    }
+    final var programAddress = new ProgramAddress(programId, seedsBeforeKey, seedsAfterKey);
+    programAddress.derive(PublicKey.NONE);
+    System.out.println("Matching the address program " + programAddress.programId + " derives from the seeds " + seeds);
+    return programAddress;
+  }
+
   static Path readKeyPath(final String moduleName, final Subsequence beginsWith, final Subsequence endsWith) {
     final var outDir = System.getProperty(moduleName + ".outDir");
     if (outDir == null || outDir.isBlank()) {
@@ -89,15 +168,16 @@ public final class Entrypoint {
       return null;
     }
     return readPassword(System.getenv(PASSWORD_ENV_VAR), () -> {
-      final var console = System.console();
-      if (console == null) {
-        throw new IllegalStateException(
-            "A console is required to securely read the encryption password, "
-                + "or supply it via the " + PASSWORD_ENV_VAR + " environment variable."
-        );
-      }
-      return promptForPassword(prompt -> console.readPassword(prompt), line -> console.printf("%s%n", line));
-    });
+          final var console = System.console();
+          if (console == null) {
+            throw new IllegalStateException(
+                "A console is required to securely read the encryption password, "
+                    + "or supply it via the " + PASSWORD_ENV_VAR + " environment variable."
+            );
+          }
+          return promptForPassword(prompt -> console.readPassword(prompt), line -> console.printf("%s%n", line));
+        }
+    );
   }
 
   static char[] readPassword(final String envPassword, final Supplier<char[]> console) {
@@ -138,8 +218,12 @@ public final class Entrypoint {
   }
 
   static void main() throws InterruptedException {
+    main(false);
+  }
+
+  static void main(final boolean byProgramAddress) throws InterruptedException {
     final var moduleName = Entrypoint.class.getModule().getName();
-    final int status = run(moduleName, System.getProperty(HostEncoding.PROPERTY), () -> readPassword(moduleName), System.err);
+    final int status = run(moduleName, System.getProperty(HostEncoding.PROPERTY), () -> readPassword(moduleName), System.err, byProgramAddress);
     if (status != 0) {
       System.exit(status);
     }
@@ -150,7 +234,8 @@ public final class Entrypoint {
   static int run(final String moduleName,
                  final String nativeEncoding,
                  final Supplier<char[]> passwordSource,
-                 final PrintStream err) throws InterruptedException {
+                 final PrintStream err,
+                 final boolean byProgramAddress) throws InterruptedException {
     if (encryptionRequested(moduleName)) {
       // Before anything else runs: the host is a precondition of a run that reads a password (the
       // wrapper checks its own arguments first; the launcher deliberately answers the host first).
@@ -162,7 +247,7 @@ public final class Entrypoint {
     }
     final char[] password = passwordSource.get();
     try {
-      run(moduleName, password);
+      run(moduleName, password, byProgramAddress);
     } finally {
       if (password != null) {
         Arrays.fill(password, '\0');
@@ -171,13 +256,16 @@ public final class Entrypoint {
     return 0;
   }
 
-  static void run(final String moduleName, final char[] password) throws InterruptedException {
+  static void run(final String moduleName,
+                  final char[] password,
+                  final boolean byProgramAddress) throws InterruptedException {
     final var beginsWith = getSequence(moduleName, "prefix", 'p');
     final var endsWith = getSequence(moduleName, "suffix", 's');
 
     if (beginsWith == null && endsWith == null) {
       throw new IllegalStateException("Must configure a prefix or suffix.");
     }
+    final var programAddress = byProgramAddress ? programAddress(moduleName) : null;
 
     final int numThreads = intProp(
         moduleName,
@@ -225,7 +313,8 @@ public final class Entrypoint {
       } else {
         throw new IllegalStateException("Unsupported key derivation function: " + kdfProp);
       }
-      final var generator = VanityAddressGenerator.createGenerator(
+      final var generator = programAddress == null
+          ? VanityAddressGenerator.createGenerator(
           keyPath,
           password,
           privateKeyEncoding,
@@ -238,6 +327,25 @@ public final class Entrypoint {
           endsWith,
           findNumKeys,
           checkFound
+      )
+          : VanityAddressGenerator.createGenerator(
+          keyPath,
+          password,
+          SecureRandomFactory.DEFAULT,
+          privateKeyEncoding,
+          keyFileFormat,
+          keyDerivation,
+          sigVerify,
+          executor,
+          numThreads,
+          programAddress.programId,
+          programAddress.seedsBeforeKey,
+          programAddress.seedsAfterKey,
+          beginsWith,
+          endsWith,
+          findNumKeys,
+          checkFound,
+          Long.MAX_VALUE
       );
 
       final long delayNanos = durationProp(moduleName, "logDelay", Duration.ofSeconds(5)).toNanos();
@@ -267,12 +375,13 @@ public final class Entrypoint {
           basePattern
       );
 
-      report(generator, delayNanos, numThreads, checkFound, findNumKeys, System::nanoTime);
+      report(generator, programAddress, delayNanos, numThreads, checkFound, findNumKeys, System::nanoTime);
       executor.shutdownNow();
     }
   }
 
   static void report(final VanityAddressGenerator generator,
+                     final ProgramAddress programAddress,
                      final long delayNanos,
                      final int numThreads,
                      final int checkFound,
@@ -295,13 +404,27 @@ public final class Entrypoint {
             formatDuration(Duration.ofNanos(duration))
         );
       } else {
-        System.out.printf(
-            """
-                Found account [%s] in %s
-                """,
-            result.publicKey(),
-            formatDuration(Duration.ofMillis(result.durationMillis()))
-        );
+        final var duration = formatDuration(Duration.ofMillis(result.durationMillis()));
+        if (programAddress == null) {
+          System.out.printf(
+              """
+                  Found account [%s] in %s
+                  """,
+              result.publicKey(),
+              duration
+          );
+        } else {
+          final var derived = programAddress.derive(result.publicKey());
+          System.out.printf(
+              """
+                  Found account [%s] with program address [%s] and bump %d in %s
+                  """,
+              result.publicKey(),
+              derived.publicKey(),
+              derived.nonce(),
+              duration
+          );
+        }
         if (++numFound >= findNumKeys) {
           return;
         }

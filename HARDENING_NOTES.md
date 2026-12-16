@@ -161,6 +161,11 @@ churn for nothing, so it stays off. **Re-trial if Big arithmetic is introduced**
 — fixed-point/fee math of the kind that made it fire 114 times in idl-clients'
 `orca` suite.
 
+Re-trialed 2026-12-16 through `pitestMutatorTrial`, after `AddressMatcher` brought
+BigInteger range arithmetic into the core `vanity` suite. It fired there and in no
+other core suite: 8 generated, all 8 killed by the tests then in place. Enabled on
+`vanity` (`mutators = "STRONGER,EXPERIMENTAL_NAKED_RECEIVER,EXPERIMENTAL_BIG_INTEGER"`).
+
 `EXPERIMENTAL_NAKED_RECEIVER` was trialed 2026-07-22 against every suite, per
 the shared HARDENING.md's fluent-API blind spot (a call returning its receiver
 type is an expression, invisible to `VoidMethodCallMutator` — casebook: the

@@ -259,6 +259,60 @@ final class VerifyKeyLauncherTests {
     }
   }
 
+  /// A search by program address starts from its own main class, in the local image and in
+  /// Docker: a runtime built before that search existed fails to start, where it would ignore the
+  /// program and its seeds. Naming either flag selects it, with an empty value too, so that the
+  /// runtime refuses what is missing.
+  ///
+  /// `genKeys.sh` splits its launch line on spaces, so a seed with one is refused: it would
+  /// arrive as two arguments.
+  @Test
+  void generatorPassesTheProgramAndItsSeeds() throws Exception {
+    final var program = "-Dsoftware.sava.vanity.program=";
+    final var seeds = "-Dsoftware.sava.vanity.seeds=";
+    final var byKey = List.of("-m", "software.sava.vanity/software.sava.vanity.Entrypoint");
+    final var byProgramAddress = List.of("-m", "software.sava.vanity/software.sava.vanity.ProgramAddressEntrypoint");
+    assertEquals(0, harness.invokeGenerator(
+            Map.of(), "--program=Ed255nx6SsXdu34c2k3tJV8qcitpg2CHbW1bmPNLpsDm", "--seeds=string:programmatic-signer,key"
+        ).status()
+    );
+    final var given = harness.calls().getLast();
+    assertEquals("java", given.program());
+    assertTrue(given.args().contains(program + "Ed255nx6SsXdu34c2k3tJV8qcitpg2CHbW1bmPNLpsDm"), given.args()::toString);
+    assertTrue(given.args().contains(seeds + "string:programmatic-signer,key"), given.args()::toString);
+    assertEquals(byProgramAddress, given.args().subList(given.args().size() - 2, given.args().size()));
+
+    harness.resetCalls();
+    assertEquals(0, harness.invokeGenerator(Map.of()).status());
+    final var notGiven = harness.calls().getLast();
+    assertTrue(notGiven.args().contains(program), notGiven.args()::toString);
+    assertTrue(notGiven.args().contains(seeds), notGiven.args()::toString);
+    assertEquals(byKey, notGiven.args().subList(notGiven.args().size() - 2, notGiven.args().size()));
+
+    for (final var flags : List.of(
+        List.of("--program=", "--seeds="), List.of("--program="), List.of("--seeds="), List.of("--seeds=key"),
+        List.of("--docker", "--seeds=key")
+    )) {
+      harness.resetCalls();
+      assertEquals(0, harness.invokeGenerator(Map.of(), flags.toArray(String[]::new)).status(), flags::toString);
+      final var named = harness.calls().getLast().args();
+      assertEquals(byProgramAddress, named.subList(named.size() - 2, named.size()), flags::toString);
+    }
+    harness.resetCalls();
+    assertEquals(0, harness.invokeGenerator(Map.of(), "--docker").status());
+    final var docker = harness.calls().getLast().args();
+    assertEquals(byKey, docker.subList(docker.size() - 2, docker.size()));
+
+    for (final var flag : List.of(
+        "--seeds=string:a b,key", "--seeds=key,string:a\tb", "--seeds", "--program",
+        "--program= Ed255nx6SsXdu34c2k3tJV8qcitpg2CHbW1bmPNLpsDm"
+    )) {
+      harness.resetCalls();
+      final var result = harness.invokeGenerator(Map.of(), flag);
+      harness.assertRejected(result, flag);
+    }
+  }
+
   /// A bare `--docker`, under any of its names, runs `genKeys.sh` in the image its build makes,
   /// `sava-vanity:local`, as a bare `--docker` does for `verifyKey.sh`. The flag itself is not
   /// taken for the image's name.
@@ -525,11 +579,13 @@ final class VerifyKeyLauncherTests {
     final var run = calls.get(1);
     assertEquals(List.of("image", "inspect", "sava-vanity:local"), inspect.args());
     assertEquals(List.of("run", "--network", "none", "--rm",
-        "-e", "JDK_JAVA_OPTIONS", "-e", "JAVA_TOOL_OPTIONS", "-e", "_JAVA_OPTIONS",
-        "--user", "1001:2002",
-        "-e", PASSWORD_ENV, "--mount",
-        "type=bind,source=" + key + ",target=/key.properties,readonly",
-        "sava-vanity:local"), run.args().subList(0, 17));
+            "-e", "JDK_JAVA_OPTIONS", "-e", "JAVA_TOOL_OPTIONS", "-e", "_JAVA_OPTIONS",
+            "--user", "1001:2002",
+            "-e", PASSWORD_ENV, "--mount",
+            "type=bind,source=" + key + ",target=/key.properties,readonly",
+            "sava-vanity:local"
+        ), run.args().subList(0, 17)
+    );
     assertEquals(List.of("-server", "-Xms64m", "-Xmx512m", "-m", MODULE), run.args().subList(17, 22));
     assertEquals(List.of("/key.properties", ADDRESS, "--legacy-docker-password"), run.lastArgs(3));
     assertEquals(PASSWORD, run.password());
@@ -543,7 +599,8 @@ final class VerifyKeyLauncherTests {
     assertEquals(0, result.status(), result.err());
     final var run = harness.calls().getLast();
     assertEquals(List.of("-server", "-Xms16M", "-Xmx2G", "-Xmx3g", "-m", MODULE, "/key.properties", ADDRESS),
-        run.argsFrom(run.indexOf("sava-vanity:local") + 1));
+        run.argsFrom(run.indexOf("sava-vanity:local") + 1)
+    );
   }
 
   @Test

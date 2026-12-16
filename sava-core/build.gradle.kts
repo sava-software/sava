@@ -105,8 +105,9 @@ hardening {
       "software.sava.core.accounts.vanity.FixedSeedSecureRandom*"
     )
     targetTests = "software.sava.core.accounts.vanity.*Test*"
-    // fired in the 2026-07-22 NAKED_RECEIVER trial (HARDENING_NOTES.md)
-    mutators = "STRONGER,EXPERIMENTAL_NAKED_RECEIVER"
+    // fired in the 2026-07-22 NAKED_RECEIVER trial and the 2026-12-16 BIG_INTEGER one
+    // (HARDENING_NOTES.md)
+    mutators = "STRONGER,EXPERIMENTAL_NAKED_RECEIVER,EXPERIMENTAL_BIG_INTEGER"
   }
   mutation.register("accounts") {
     // the library's central value types: PublicKey and its byte-array backing,
