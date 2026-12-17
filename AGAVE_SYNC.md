@@ -907,6 +907,32 @@ SIMD files in the solana-improvement-documents repo.
   4.5 already admits 96 when it builds the transaction (`MAX_V1_ACCOUNTS` in
   `agave:runtime-transaction/src/transaction_limits.rs`). `TxBuilder`'s strict mode and
   `Transaction.exceedsAccountLimit()` apply 64 to v1.
+- v1 size limit: SIMD-0742 (merged 2026-11-30, status `Draft`, no feature key) raises the v1
+  limit from 4,096 to 8,192 bytes behind a feature gate. The Solana Foundation's roadmap of
+  2026-12-17 (`solana-com:apps/media/content/posts/solana-accelerates-post-quantum-roadmap-to-february-including-consensus.mdx`)
+  targets January 2027 for it and names 12 KB for February, for which no SIMD exists. On
+  2026-12-17 Agave master had no gate for it (`MAX_V1_TRANSACTION_SIZE` is 4,096 in
+  `agave:runtime-transaction/src/transaction_limits.rs`) and Firedancer's `FD_TXN_MTU` was 4,096.
+  `TxBuilder`'s strict mode and `Transaction.exceedsSizeLimit()` apply 4,096 to v1. The
+  `txSkeleton` fuzz target stops at 1,500 bytes and its corpus holds no v1 transaction.
+- v2 transactions: SIMD-0759 (merged 2026-12-17, status `Idea`, no feature key) adds version byte
+  `0x82` with typed signatures, ML-DSA-44 being the first scheme beside Ed25519. Not supported.
+  Jim, 2026-12-17: he watches upstream and decides when sava starts. Reading comes first when it
+  does: the HTTP client sends `maxSupportedTransactionVersion` 1, and a node refuses `getBlock`
+  with full or accounts details for any block that holds a transaction of a higher version
+  (`agave:transaction-status/src/lib.rs`, `UnsupportedTransactionVersion`). Building and signing
+  need an accepted transaction ID and RPC specification: SIMD-0759 defines no ID, and the proposal
+  for one was a draft (solana-foundation/SRFCs discussion 19).
+  State on 2026-12-17. The roadmap named above targets a public post-quantum test cluster for
+  December 2026 and ML-DSA-44 signatures on mainnet for February 2027; it does not name the SIMD.
+  Agave master had no v2 gate and Firedancer no ML-DSA or `0x82` code. The implementations were
+  open pull requests: `anza-xyz/kit` 2277 to 2284, and `anza-xyz/agave-block-production` 131 with
+  a placeholder feature ID on a `blueshift-gg/solana-sdk` revision. No released crate carried the
+  v2 types, and the vector generators here pin released `solana-message` and `solana-transaction`.
+  What would show it moving: the v2 types on `anza-xyz/solana-sdk` master
+  (`message/src/versions/v2`), `solana-typed-signature` above 0.0.0 on crates.io, and
+  `enable_tx_v2` with a real ID in `agave:feature-set/src/lib.rs`. SIMD-0743's gate was in Agave
+  master two days after its SIMD merged.
 - Trailing bytes: 4.5 refuses a transaction followed by extra bytes (see the 4.5.0-rc.1 sync pass).
   The builders emit none. A legacy or v0 `TransactionSkeleton` turned back into a `Transaction`
   keeps whatever followed the message in the bytes it parsed, and the `createTx` overloads that
