@@ -72,11 +72,18 @@ final class TxBuilderImpl implements TxBuilder {
   private int computeUnitLimit;
   private int accountDataSizeLimit;
   private int heapSize;
+  private byte[] lifetimeSpecifier;
 
   TxBuilderImpl() {
     strict = true;
     computeUnitLimit = MAX_COMPUTE_UNIT_LIMIT;
     accountDataSizeLimit = MAX_ACCOUNT_DATA_SIZE_LIMIT;
+  }
+
+  TxBuilderImpl(final boolean strict, final int computeUnitLimit, final int accountDataSizeLimit) {
+    this.strict = strict;
+    this.computeUnitLimit = computeUnitLimit;
+    this.accountDataSizeLimit = accountDataSizeLimit;
   }
 
   @Override
@@ -216,6 +223,20 @@ final class TxBuilderImpl implements TxBuilder {
   }
 
   @Override
+  public byte[] lifetimeSpecifier() {
+    return lifetimeSpecifier;
+  }
+
+  @Override
+  public TxBuilder lifetimeSpecifier(final byte[] lifetimeSpecifier) {
+    if (lifetimeSpecifier != null && lifetimeSpecifier.length != Transaction.BLOCK_HASH_LENGTH) {
+      throw new IllegalArgumentException("A lifetime specifier is " + Transaction.BLOCK_HASH_LENGTH + " bytes.");
+    }
+    this.lifetimeSpecifier = lifetimeSpecifier;
+    return this;
+  }
+
+  @Override
   public Transaction createTransaction() {
     if (instructions == null) {
       throw new IllegalStateException("No instructions provided");
@@ -274,6 +295,27 @@ final class TxBuilderImpl implements TxBuilder {
     }
     final int numReadonlyUnsignedAccounts = sortedAccounts.length - a;
 
+    final byte[] out = serialize(
+        sortedAccounts, numRequiredSignatures, numReadonlySignedAccounts, numReadonlyUnsignedAccounts,
+        instructionPayloadLength, true
+    );
+    return new V1Transaction(
+        feePayer,
+        List.copyOf(instructions),
+        out,
+        out.length - (numRequiredSignatures << 6)
+    );
+  }
+
+  private byte[] serialize(final AccountMeta[] sortedAccounts,
+                           final int numRequiredSignatures,
+                           final int numReadonlySignedAccounts,
+                           final int numReadonlyUnsignedAccounts,
+                           final int instructionPayloadLength,
+                           final boolean signatureSlots) {
+    final int numInstructions = instructions.size();
+    final int numAccounts = sortedAccounts.length;
+
     int configMask = 0;
     if (this.priorityFeeLamports != 0) {
       configMask |= 0b0000_0011;
@@ -306,7 +348,7 @@ final class TxBuilderImpl implements TxBuilder {
       throw new IllegalStateException("A v1 transaction may not exceed " + MAX_SERIALIZED_LENGTH_V1 + " bytes.");
     }
 
-    final byte[] out = new byte[bufferSize];
+    final byte[] out = new byte[signatureSlots ? bufferSize : messageLength];
 
     int i = 0;
     // VersionByte
@@ -322,6 +364,9 @@ final class TxBuilderImpl implements TxBuilder {
     i += Integer.BYTES;
 
     // LifetimeSpecifier (recent block hash)
+    if (lifetimeSpecifier != null) {
+      System.arraycopy(lifetimeSpecifier, 0, out, i, Transaction.BLOCK_HASH_LENGTH);
+    }
     i += Transaction.BLOCK_HASH_LENGTH;
 
     out[i++] = (byte) numInstructions;
@@ -385,11 +430,58 @@ final class TxBuilderImpl implements TxBuilder {
 
     // Signatures are appended after the message once the transaction is signed.
 
-    return new V1Transaction(
-        feePayer,
-        List.copyOf(instructions),
-        out,
-        messageLength
+    return out;
+  }
+
+  /// The message [#createTransaction()] builds, with `accounts` merged into its table and no
+  /// signature block after it.
+  byte[] serializeMessage(final List<AccountMeta> accounts) {
+    if (instructions == null) {
+      throw new IllegalStateException("No instructions provided");
+    }
+    final var merged = HashMap.<PublicKey, AccountMeta>newHashMap(MAX_V1_ACCOUNTS);
+    mergeAccounts(feePayer, merged, instructions);
+    for (final var account : accounts) {
+      merged.merge(account.publicKey(), account, MERGE_ACCOUNT_META);
+    }
+    return serializeMessage(TransactionRecord.sortLegacyAccounts(merged));
+  }
+
+  /// The message over `orderedAccounts` as given: writable signers, read-only signers, writable
+  /// accounts, then read-only accounts.
+  byte[] serializeMessage(final AccountMeta[] orderedAccounts) {
+    if (instructions.size() > MAX_ENCODABLE_V1_INSTRUCTIONS) {
+      throw new IllegalStateException("A v1 NumInstructions field cannot encode more than " + MAX_ENCODABLE_V1_INSTRUCTIONS + " instructions.");
+    }
+    if (orderedAccounts.length > MAX_ENCODABLE_V1_ACCOUNTS) {
+      throw new IllegalStateException("A v1 NumAddresses field cannot encode more than " + MAX_ENCODABLE_V1_ACCOUNTS + " accounts.");
+    }
+
+    int numRequiredSignatures = 0;
+    int numReadonlySignedAccounts = 0;
+    int numReadonlyUnsignedAccounts = 0;
+    for (final var account : orderedAccounts) {
+      if (account.signer()) {
+        ++numRequiredSignatures;
+        if (!account.write()) {
+          ++numReadonlySignedAccounts;
+        }
+      } else if (!account.write()) {
+        ++numReadonlyUnsignedAccounts;
+      }
+    }
+    if (numReadonlySignedAccounts >= numRequiredSignatures) {
+      throw new IllegalStateException("A v1 message needs a writable signer as its first account.");
+    }
+
+    int instructionPayloadLength = 0;
+    for (final var instruction : instructions) {
+      instructionPayloadLength += instruction.accounts().size() + instruction.len();
+    }
+
+    return serialize(
+        orderedAccounts, numRequiredSignatures, numReadonlySignedAccounts, numReadonlyUnsignedAccounts,
+        instructionPayloadLength, false
     );
   }
 

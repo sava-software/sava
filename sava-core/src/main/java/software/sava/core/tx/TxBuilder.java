@@ -4,7 +4,6 @@ import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.meta.AccountMeta;
 
 import java.util.Arrays;
-import java.util.List;
 import java.util.SequencedCollection;
 
 /// Builds SIMD-0385 v1 [Transaction]s, the only format it supports.
@@ -22,6 +21,16 @@ public interface TxBuilder {
   ///                                  payer, a [#strict()] limit is exceeded, or a count or length
   ///                                  does not fit its wire field
   Transaction createTransaction();
+
+  /// The lifetime specifier as it was set, or null when none is set.
+  byte[] lifetimeSpecifier();
+
+  /// Retains the 32-byte array without copying it; null clears it, leaving the lifetime field zero.
+  /// On a transaction, [Transaction#setRecentBlockHash(byte\[\])] and signing with a block hash
+  /// overwrite it.
+  ///
+  /// @throws IllegalArgumentException if `lifetimeSpecifier` is not 32 bytes
+  TxBuilder lifetimeSpecifier(final byte[] lifetimeSpecifier);
 
   /// Whether strict mode, the default, is enabled.
   ///
