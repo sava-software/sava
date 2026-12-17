@@ -914,7 +914,7 @@ SIMD files in the solana-improvement-documents repo.
   2026-12-17 Agave master had no gate for it (`MAX_V1_TRANSACTION_SIZE` is 4,096 in
   `agave:runtime-transaction/src/transaction_limits.rs`) and Firedancer's `FD_TXN_MTU` was 4,096.
   `TxBuilder`'s strict mode and `Transaction.exceedsSizeLimit()` apply 4,096 to v1. The
-  `txSkeleton` fuzz target stops at 1,500 bytes and its corpus holds no v1 transaction.
+  `txSkeleton` fuzz target stops at 1,500 bytes.
 - v2 transactions: SIMD-0759 (merged 2026-12-17, status `Idea`, no feature key) adds version byte
   `0x82` with typed signatures, ML-DSA-44 being the first scheme beside Ed25519. Not supported.
   Jim, 2026-12-17: he watches upstream and decides when sava starts. Reading comes first when it

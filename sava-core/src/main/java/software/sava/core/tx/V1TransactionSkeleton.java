@@ -356,6 +356,21 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
   }
 
   @Override
+  public CompiledInstruction[] parseCompiledInstructions() {
+    final var instructions = new CompiledInstruction[numInstructions];
+    int cursor = firstInstructionCursor();
+    for (int i = 0, header = instructionsOffset; i < numInstructions; ++i, header += V1_INSTRUCTION_HEADER_LENGTH) {
+      final int numIxAccounts = numIxAccounts(header);
+      final int numDataBytes = numDataBytes(header);
+      instructions[i] = new CompiledInstruction(
+          programIdIndex(header), cursor, numIxAccounts, cursor + numIxAccounts, numDataBytes
+      );
+      cursor += numIxAccounts + numDataBytes;
+    }
+    return instructions;
+  }
+
+  @Override
   public Instruction[] parseInstructionsWithoutAccounts() {
     final var instructions = new Instruction[numInstructions];
     int cursor = firstInstructionCursor();

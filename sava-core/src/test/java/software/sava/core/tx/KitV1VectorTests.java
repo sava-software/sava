@@ -463,6 +463,20 @@ final class KitV1VectorTests {
     assertEquals(0, updated.heapSize());
   }
 
+  /// The `v1` seed of [TransactionSkeletonFuzz] is kit's signed wire for the vector with three
+  /// instructions. That harness tolerates a refused parse, so its replay would pass on a seed the
+  /// reader had begun to refuse; [#readerParsesKitWireAsKitDescribesIt] holds the reader to these
+  /// bytes.
+  @Test
+  void theV1FuzzSeedIsKitsThreeInstructionTransaction() throws IOException {
+    final var vector = vector(loadFixture().vectors(), TIE_BREAK_VECTOR);
+    assertEquals(3, TransactionSkeleton.deserializeSkeleton(vector.signedWire()).numInstructions());
+    try (final var in = KitV1VectorTests.class.getResourceAsStream("/fuzz/txSkeleton/v1")) {
+      assertNotNull(in, "seed v1 is committed");
+      assertArrayEquals(vector.signedWire(), in.readAllBytes());
+    }
+  }
+
   private static TxBuilder configuredBuilder(final Vector vector) {
     final var config = vector.config();
     final var builder = TxBuilder.createBuilder()
@@ -533,7 +547,9 @@ final class KitV1VectorTests {
     return Arrays.copyOfRange(wire, from, from + Transaction.SIGNATURE_LENGTH);
   }
 
-  private static void assertConfigMatches(final String label, final Config config, final V1TransactionSkeleton skeleton) {
+  private static void assertConfigMatches(final String label,
+                                          final Config config,
+                                          final V1TransactionSkeleton skeleton) {
     assertEquals(config.priorityFeeOrZero(), skeleton.priorityFeeLamports(), label + " priority fee");
     assertEquals(config.computeUnitLimitOrZero(), skeleton.computeUnitLimit(), label + " compute unit limit");
     assertEquals(config.accountDataSizeLimitOrZero(), skeleton.accountDataSizeLimit(), label + " account data size limit");
@@ -704,7 +720,8 @@ final class KitV1VectorTests {
   /// `priority_fee:compute_unit_limit:loaded_accounts_data_size_limit:heap_size` with `-` for an
   /// absent field. An absent field and an explicit 0 both read as 0 through Sava's skeleton; only the
   /// mask tells them apart.
-  private record Config(boolean present, Long priorityFee, Long computeUnitLimit, Long accountDataSizeLimit, Long heapSize) {
+  private record Config(boolean present, Long priorityFee, Long computeUnitLimit, Long accountDataSizeLimit,
+                        Long heapSize) {
 
     static Config parse(final String text, final int lineNumber) {
       if (text.equals("none")) {

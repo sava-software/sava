@@ -46,13 +46,13 @@ final class MessageBuilderTests {
     return PublicKey.createPubKey(bytes);
   }
 
-  private record SignedMessage(String transaction, byte[] message, List<Signature> signatures) {
+  record SignedMessage(String transaction, byte[] message, List<Signature> signatures) {
   }
 
-  private record Signature(int accountIndex, byte[] signature) {
+  record Signature(int accountIndex, byte[] signature) {
   }
 
-  private static List<SignedMessage> devnetMessages() {
+  static List<SignedMessage> devnetMessages() {
     final var messages = new ArrayList<SignedMessage>();
     final List<String> lines;
     try (final var input = MessageBuilderTests.class.getResourceAsStream(DEVNET_MESSAGES)) {

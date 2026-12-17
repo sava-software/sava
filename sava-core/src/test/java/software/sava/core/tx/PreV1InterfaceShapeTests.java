@@ -10,12 +10,7 @@ import software.sava.core.accounts.meta.AccountMeta;
 import software.sava.core.accounts.meta.LookupTableAccountMeta;
 import software.sava.core.programs.Discriminator;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.List;
-import java.util.Map;
-import java.util.SequencedCollection;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -310,6 +305,11 @@ final class PreV1InterfaceShapeTests {
     }
 
     @Override
+    public CompiledInstruction[] parseCompiledInstructions() {
+      return d.parseCompiledInstructions();
+    }
+
+    @Override
     public Instruction[] parseInstructionsWithoutTableAccounts() {
       return d.parseInstructionsWithoutTableAccounts();
     }
@@ -335,7 +335,8 @@ final class PreV1InterfaceShapeTests {
     }
 
     @Override
-    public Transaction createTransaction(final List<Instruction> instructions, final LookupTableAccountMeta[] tableAccountMetas) {
+    public Transaction createTransaction(final List<Instruction> instructions,
+                                         final LookupTableAccountMeta[] tableAccountMetas) {
       return d.createTransaction(instructions, tableAccountMetas);
     }
   }
@@ -373,10 +374,11 @@ final class PreV1InterfaceShapeTests {
     Arrays.fill(authoritySeed, (byte) 22);
     final var authority = Signer.createFromPrivateKey(authoritySeed);
     final var delegate = Transaction.createTx(feePayer.publicKey(), Instruction.createInstruction(
-        SolanaAccounts.MAIN_NET.systemProgram(),
-        List.of(AccountMeta.createWritableSigner(authority.publicKey())),
-        new byte[]{1, 2, 3, 4}
-    ));
+            SolanaAccounts.MAIN_NET.systemProgram(),
+            List.of(AccountMeta.createWritableSigner(authority.publicKey())),
+            new byte[]{1, 2, 3, 4}
+        )
+    );
     final class ExistingSigningImplementation extends PreV1Transaction {
       private int byKeyCalls;
       private int inOrderCalls;
@@ -411,7 +413,8 @@ final class PreV1InterfaceShapeTests {
     assertEquals(1, existing.byKeyCalls);
     assertEquals(1, existing.inOrderCalls);
     assertTrue(authority.publicKey().verifySignature(message, existing.getId()),
-        "the inherited positional name must preserve the existing implementation's dispatch");
+        "the inherited positional name must preserve the existing implementation's dispatch"
+    );
   }
 
   @Test

@@ -1,7 +1,6 @@
 package software.sava.core.tx;
 
 import software.sava.core.accounts.PublicKey;
-import software.sava.core.accounts.SolanaAccounts;
 import software.sava.core.accounts.lookup.AddressLookupTable;
 import software.sava.core.accounts.meta.AccountMeta;
 import software.sava.core.accounts.meta.LookupTableAccountMeta;
@@ -330,6 +329,10 @@ public interface TransactionSkeleton {
 
   /// Parses each instruction with its program but an empty account list.
   Instruction[] parseInstructionsWithoutAccounts();
+
+  /// Offsets refer to [#data()]. Account indexes are neither resolved nor checked against the
+  /// transaction's accounts.
+  CompiledInstruction[] parseCompiledInstructions();
 
   /// Parses instructions against the included accounts only, so instruction accounts a v0
   /// transaction loads from a lookup table are `null`. Legacy and v1 transactions resolve every

@@ -19,7 +19,7 @@ import static software.sava.core.accounts.lookup.AddressLookupTable.LOOKUP_TABLE
 /// throwable — and this harness adds the cross-method structural invariants that must hold
 /// whenever the parses they compare succeed, each judged independently of the others.
 ///
-/// Seeded from real legacy and versioned (lookup-table) transactions plus a real
+/// Seeded from real legacy, versioned (lookup-table) and v1 transactions plus a real
 /// lookup-table account under src/test/resources/fuzz/txSkeleton — the header, offsets, and
 /// lengths must all agree before any body-walking runs, so a from-scratch mutator never
 /// reaches these paths. The corpus also carries the zero-signer regression pair the fee-payer
@@ -182,6 +182,7 @@ public final class TransactionSkeletonFuzz {
     final var nonSignerKeys = orNull(skeleton::parseNonSignerPublicKeys);
     final var programAccounts = orNull(skeleton::parseProgramAccounts);
     final var withoutAccounts = orNull(skeleton::parseInstructionsWithoutAccounts);
+    final var compiled = orNull(skeleton::parseCompiledInstructions);
     final var serializedLen = orNull(skeleton::serializedInstructionsLength);
     final var feePayer = orNull(skeleton::feePayer);
     orNull(skeleton::id);
@@ -226,6 +227,39 @@ public final class TransactionSkeletonFuzz {
       for (int i = 0; i < programAccounts.length; ++i) {
         if (!instructions[i].programId().publicKey().equals(programAccounts[i])) {
           throw new AssertionError("program account " + i + " disagrees between parse paths");
+        }
+      }
+    }
+    // parseCompiledInstructions walks the instruction bytes the resolving parsers walk, by its own
+    // loop and without resolving an account, so it must place each instruction where they do.
+    if (compiled != null) {
+      if (compiled.length != skeleton.numInstructions()) {
+        throw new AssertionError("parseCompiledInstructions length != numInstructions");
+      }
+      final byte[] wire = skeleton.data();
+      for (int i = 0; i < compiled.length; ++i) {
+        final var instruction = compiled[i];
+        if (withoutAccounts != null && (withoutAccounts[i].offset() != instruction.dataOffset()
+            || withoutAccounts[i].len() != instruction.dataLength())) {
+          throw new AssertionError("compiled instruction " + i + " disagrees with parseInstructionsWithoutAccounts on its data");
+        }
+        // A program that parseProgramAccounts resolved is an included account.
+        if (programAccounts != null && accounts != null
+            && !programAccounts[i].equals(accounts[instruction.programIndex()].publicKey())) {
+          throw new AssertionError("compiled instruction " + i + " disagrees with parseProgramAccounts on its program");
+        }
+        if (instructions != null) {
+          final var resolved = instructions[i].accounts();
+          if (resolved.size() != instruction.numAccounts()) {
+            throw new AssertionError("compiled instruction " + i + " disagrees with parseInstructions on its account count");
+          }
+          // An index a lookup table would load resolves to null without the tables.
+          for (int a = 0; a < resolved.size(); ++a) {
+            final int index = wire[instruction.accountsOffset() + a] & 0xFF;
+            if (resolved.get(a) != (index < accounts.length ? accounts[index] : null)) {
+              throw new AssertionError("compiled instruction " + i + " disagrees with parseInstructions on account " + a);
+            }
+          }
         }
       }
     }

@@ -336,6 +336,23 @@ final class TransactionSkeletonImpl extends BaseTransactionSkeleton {
   }
 
   @Override
+  public CompiledInstruction[] parseCompiledInstructions() {
+    final var instructions = new CompiledInstruction[numInstructions];
+    for (int i = 0, o = instructionsOffset; i < numInstructions; ++i) {
+      final int programIndex = data[o++] & 0xFF;
+      final int numIxAccounts = decode(data, o);
+      o += getByteLen(data, o);
+      final int accountsOffset = o;
+      o += numIxAccounts;
+      final int len = decode(data, o);
+      o += getByteLen(data, o);
+      instructions[i] = new CompiledInstruction(programIndex, accountsOffset, numIxAccounts, o, len);
+      o += len;
+    }
+    return instructions;
+  }
+
+  @Override
   public Instruction[] parseInstructionsWithoutAccounts() {
     final var instructions = new Instruction[numInstructions];
     for (int i = 0, o = instructionsOffset, numIxAccounts, len; i < numInstructions; ++i) {
