@@ -1,7 +1,8 @@
 package software.sava.core.accounts;
 
 import static software.sava.core.accounts.PublicKey.fromBase58Encoded;
-import static software.sava.core.accounts.meta.AccountMeta.*;
+import static software.sava.core.accounts.meta.AccountMeta.createInvoked;
+import static software.sava.core.accounts.meta.AccountMeta.createRead;
 
 /// Builds a [SolanaAccounts]; every address defaults to its main-net value.
 public final class SolanaAccountsBuilder {
@@ -28,6 +29,7 @@ public final class SolanaAccountsBuilder {
   private PublicKey tokenUpgradeProgram = fromBase58Encoded("TkupDoNseygccBCjSsrSpMccjwHfTYwcrjpnDSrFDhC");
   private PublicKey memoProgram = fromBase58Encoded("Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo");
   private PublicKey memoProgramV2 = fromBase58Encoded("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+  private PublicKey memoProgramV4 = fromBase58Encoded("Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH");
   private PublicKey nameServiceProgram = fromBase58Encoded("namesLPneVptA9Z5rqUDD9tMTWEJwofgaYwp8cawRkX");
   private PublicKey sharedMemoryProgram = fromBase58Encoded("shmem4EWT2sPdVGvTZCzXXRAURL9G5vpPxNwSeKhHUL");
   private PublicKey featureProposalProgram = fromBase58Encoded("Feat1YXHhH6t1juaWF74WLcfv4XoNocjXA6sPWHNgAse");
@@ -110,6 +112,9 @@ public final class SolanaAccountsBuilder {
         memoProgramV2,
         createInvoked(memoProgramV2),
         createRead(memoProgramV2),
+        memoProgramV4,
+        createInvoked(memoProgramV4),
+        createRead(memoProgramV4),
         nameServiceProgram,
         createInvoked(nameServiceProgram),
         createRead(nameServiceProgram),
@@ -314,6 +319,15 @@ public final class SolanaAccountsBuilder {
 
   public SolanaAccountsBuilder memoProgramV2(final String memoProgramV2) {
     return memoProgramV2(fromBase58Encoded(memoProgramV2));
+  }
+
+  public SolanaAccountsBuilder memoProgramV4(final PublicKey memoProgramV4) {
+    this.memoProgramV4 = memoProgramV4;
+    return this;
+  }
+
+  public SolanaAccountsBuilder memoProgramV4(final String memoProgramV4) {
+    return memoProgramV4(fromBase58Encoded(memoProgramV4));
   }
 
   public SolanaAccountsBuilder nameServiceProgram(final PublicKey nameServiceProgram) {

@@ -54,6 +54,12 @@ public interface SolanaAccounts {
 
   AccountMeta readMemoProgramV2();
 
+  PublicKey memoProgramV4();
+
+  AccountMeta invokedMemoProgramV4();
+
+  AccountMeta readMemoProgramV4();
+
   PublicKey nameServiceProgram();
 
   AccountMeta invokedNameServiceProgram();

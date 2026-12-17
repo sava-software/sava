@@ -20,8 +20,9 @@ final class SolanaAccountsTests {
     assertEquals(expected, key.toBase58());
   }
 
+  // Pin the retained RecentBlockhashes address alongside the current ones.
   @Test
-  @SuppressWarnings("deprecation") // Pin the retained RecentBlockhashes address alongside the current ones.
+  @SuppressWarnings("deprecation")
   void mainNetAddressConstants() {
     final var accounts = SolanaAccounts.MAIN_NET;
 
@@ -44,6 +45,7 @@ final class SolanaAccountsTests {
     assertAddress("TkupDoNseygccBCjSsrSpMccjwHfTYwcrjpnDSrFDhC", accounts.tokenUpgradeProgram());
     assertAddress("Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo", accounts.memoProgram());
     assertAddress("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr", accounts.memoProgramV2());
+    assertAddress("Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH", accounts.memoProgramV4());
     assertAddress("namesLPneVptA9Z5rqUDD9tMTWEJwofgaYwp8cawRkX", accounts.nameServiceProgram());
     assertAddress("shmem4EWT2sPdVGvTZCzXXRAURL9G5vpPxNwSeKhHUL", accounts.sharedMemoryProgram());
     assertAddress("Feat1YXHhH6t1juaWF74WLcfv4XoNocjXA6sPWHNgAse", accounts.featureProposalProgram());
@@ -105,6 +107,7 @@ final class SolanaAccountsTests {
       new Setter("tokenUpgradeProgram", SolanaAccountsBuilder::tokenUpgradeProgram, SolanaAccountsBuilder::tokenUpgradeProgram, SolanaAccounts::tokenUpgradeProgram),
       new Setter("memoProgram", SolanaAccountsBuilder::memoProgram, SolanaAccountsBuilder::memoProgram, SolanaAccounts::memoProgram),
       new Setter("memoProgramV2", SolanaAccountsBuilder::memoProgramV2, SolanaAccountsBuilder::memoProgramV2, SolanaAccounts::memoProgramV2),
+      new Setter("memoProgramV4", SolanaAccountsBuilder::memoProgramV4, SolanaAccountsBuilder::memoProgramV4, SolanaAccounts::memoProgramV4),
       new Setter("nameServiceProgram", SolanaAccountsBuilder::nameServiceProgram, SolanaAccountsBuilder::nameServiceProgram, SolanaAccounts::nameServiceProgram),
       new Setter("sharedMemoryProgram", SolanaAccountsBuilder::sharedMemoryProgram, SolanaAccountsBuilder::sharedMemoryProgram, SolanaAccounts::sharedMemoryProgram),
       new Setter("featureProposalProgram", SolanaAccountsBuilder::featureProposalProgram, SolanaAccountsBuilder::featureProposalProgram, SolanaAccounts::featureProposalProgram),
@@ -169,7 +172,8 @@ final class SolanaAccountsTests {
 
   /// Checks each address accessor against its override and against the main-net default, then
   /// checks that every derived [AccountMeta] component (`invokedX`, `readX`) carries the
-  /// overridden key of its address `x`, so `create()` cannot pair a meta with the wrong address.
+  /// overridden key of its address `x` in the role its name says, so `create()` cannot pair a
+  /// meta with the wrong address or swap the two roles.
   private static void assertEveryAddressOverridden(final SolanaAccounts accounts) {
     final var keysByName = new HashMap<String, PublicKey>();
     for (int i = 0; i < SETTERS.size(); i++) {
@@ -200,7 +204,7 @@ final class SolanaAccountsTests {
       } catch (final IllegalAccessException | InvocationTargetException e) {
         throw new AssertionError(name, e);
       }
-      assertEquals(expected, meta.publicKey(), name);
+      assertEquals(name.startsWith("invoked") ? AccountMeta.createInvoked(expected) : AccountMeta.createRead(expected), meta, name);
     }
   }
 
