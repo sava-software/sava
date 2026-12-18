@@ -2,22 +2,11 @@ package software.sava.core.accounts.token;
 
 import org.junit.jupiter.api.Test;
 import software.sava.core.accounts.PublicKey;
-import software.sava.core.accounts.token.extensions.AccountType;
-import software.sava.core.accounts.token.extensions.CpiGuard;
-import software.sava.core.accounts.token.extensions.MetadataPointer;
-import software.sava.core.accounts.token.extensions.PausableConfig;
-import software.sava.core.accounts.token.extensions.TokenExtension;
-import software.sava.core.accounts.token.extensions.TokenMetadata;
-import software.sava.core.accounts.token.extensions.Uninitialized;
-import software.sava.core.accounts.token.extensions.UnknownTokenExtension;
+import software.sava.core.accounts.token.extensions.*;
 import software.sava.core.serial.Serializable;
 
 import java.io.IOException;
-import java.util.Arrays;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 

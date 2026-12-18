@@ -7,19 +7,11 @@ import software.sava.core.accounts.Signer;
 import software.sava.core.accounts.SolanaAccounts;
 import software.sava.core.accounts.meta.AccountMeta;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Arrays;
-import java.util.List;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.SequencedCollection;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static software.sava.core.tx.TxBuilderImpl.MAX_SERIALIZED_LENGTH_V1;
-import static software.sava.core.tx.TxBuilderImpl.MAX_V1_ACCOUNTS;
-import static software.sava.core.tx.TxBuilderImpl.MAX_V1_INSTRUCTIONS;
-import static software.sava.core.tx.TxBuilderImpl.MAX_V1_SIGNATURES;
+import static software.sava.core.tx.TxBuilderImpl.*;
 
 /// Pins the [TxBuilder] validation branches which only a fixture sitting exactly on a limit can
 /// distinguish: each of the SIMD-0385 v1 population limits is exercised at the limit, one past it,
