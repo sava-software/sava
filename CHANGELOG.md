@@ -1,5 +1,25 @@
 # Changelog
 
+## [25.13.6](https://github.com/sava-software/sava/compare/25.13.5...25.13.6) (2026-12-18)
+
+
+### Features
+
+* **core:** add the Memo v4 program address ([3a65f98](https://github.com/sava-software/sava/commit/3a65f98c41133a599605fef0ac2d6f20a6ce9a09))
+* **core:** build a v1 message that is signed and carried as data ([e00bd9a](https://github.com/sava-software/sava/commit/e00bd9abf809c488a860b984fb638a1d932a5ddc))
+* **core:** read a transaction's instructions as its bytes hold them ([e61f753](https://github.com/sava-software/sava/commit/e61f753360e4b31e3fcd2d3979056ade8ebf87f5))
+* **vanity:** search by an address a program derives from the key ([ea97380](https://github.com/sava-software/sava/commit/ea97380264147272c4c9dd430340ca8e3db72082))
+
+
+### Bug Fixes
+
+* **core:** carry BouncyCastle's licence in the jar ([a06bf45](https://github.com/sava-software/sava/commit/a06bf454d998f4d5949fc6ebe4fa61c4222c1a24))
+* **core:** keep the fee payer a builder is given at index 0 ([de685a7](https://github.com/sava-software/sava/commit/de685a77b3e851f53d15acf53870c8282afacb63))
+* **vanity:** keep the leading and trailing whitespace of a typed password ([04c6bb4](https://github.com/sava-software/sava/commit/04c6bb4d6c4002bcf43660767e01e5ee16743f96))
+* **vanity:** read bare --sigVerify and --docker, size the heap only to encrypt ([4f0676f](https://github.com/sava-software/sava/commit/4f0676f963999f2a7b3946d18ddfbbd3cf2d7c99))
+* **vanity:** refuse a flag that takes a value when it is given none ([dc117bd](https://github.com/sava-software/sava/commit/dc117bd919160d758a89c03a7d79ddda6abe7f12))
+* **vanity:** size the heap on Linux, where sysctl has no hw.ncpu ([810d4dc](https://github.com/sava-software/sava/commit/810d4dc65a91bdc4b2bf7ced6128e0febb292397))
+
 ## [25.13.5](https://github.com/sava-software/sava/compare/25.13.4...25.13.5) (2026-12-07)
 
 
