@@ -49,7 +49,8 @@ final class RoundTripRpcRequestTests extends RpcRequestTests {
                 AccountMeta.createFeePayer(signer.publicKey()),
                 AccountMeta.createWrite(PublicKey.fromBase58Encoded("83astBRguLMdt2h5U1Tpdq5tjFoJ6noeGwaY3mDLVcri"))
             ),
-            data))
+            data
+        ))
     );
     final byte[] blockHash = new byte[32];
     blockHash[0] = (byte) seedFill;

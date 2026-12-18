@@ -208,11 +208,13 @@ final class TransactionSkeletonParseTests {
         .indexOf(instructions[0].programId().publicKey());
     assertTrue(programIndex >= 0, "the vote program is a non signer account");
     assertFalse(accounts[skeleton.numSignatures() + programIndex].invoked(),
-        "legacy parseAccounts() has no invoked indexes to consult");
+        "legacy parseAccounts() has no invoked indexes to consult"
+    );
     final var withNoLoadedAccounts = skeleton.parseAccounts(List.of(), List.of());
     assertArrayEquals(accounts, withNoLoadedAccounts);
     assertFalse(withNoLoadedAccounts[skeleton.numSignatures() + programIndex].invoked(),
-        "empty loaded-account lists preserve the published legacy account flags");
+        "empty loaded-account lists preserve the published legacy account flags"
+    );
   }
 
   @Test
@@ -230,7 +232,8 @@ final class TransactionSkeletonParseTests {
     for (final int truncatedLength : new int[]{accountCountOffset, dataLengthOffset}) {
       final byte[] truncated = Arrays.copyOf(data, truncatedLength);
       assertThrows(IndexOutOfBoundsException.class,
-          () -> TransactionSkeleton.deserializeSkeleton(truncated));
+          () -> TransactionSkeleton.deserializeSkeleton(truncated)
+      );
     }
   }
 
@@ -259,7 +262,8 @@ final class TransactionSkeletonParseTests {
   }
 
   @Test
-  @SuppressWarnings("removal") // Pins the published instruction-list factories against the parsing ones.
+  @SuppressWarnings("removal")
+    // Pins the published instruction-list factories against the parsing ones.
   void createTransactionOverloadsAgree() {
     final var skeleton = skeleton(LEGACY_TX);
     final var accounts = skeleton.parseAccounts();
@@ -283,7 +287,8 @@ final class TransactionSkeletonParseTests {
   /// lookup table, `createTransaction()` builds what the list factory builds from the message's own
   /// instructions.
   @Test
-  @SuppressWarnings("removal") // Compares the deprecated factory with its documented replacement.
+  @SuppressWarnings("removal")
+  // Compares the deprecated factory with its documented replacement.
   void createTransactionReplacesTheInstructionListFactoryWithoutLookupTables() {
     final var feePayer = nextSigner();
     final var ix = Instruction.createInstruction(
@@ -336,7 +341,8 @@ final class TransactionSkeletonParseTests {
     final byte[] noMatch = instructions[0].copyData();
     noMatch[0] = (byte) (noMatch[0] ^ 0xFF);
     assertEquals(0, skeleton.filterInstructionsWithoutTableAccounts(
-        software.sava.core.programs.Discriminator.createDiscriminator(noMatch, 0, 4)).length);
+        software.sava.core.programs.Discriminator.createDiscriminator(noMatch, 0, 4)).length
+    );
   }
 
   /// Agave's legacy and v0 message sanitizers require `program_id_index` to resolve
@@ -353,9 +359,11 @@ final class TransactionSkeletonParseTests {
     assertThrowsExactly(IndexOutOfBoundsException.class, skeleton::parseInstructionsWithoutTableAccounts);
     assertThrowsExactly(IndexOutOfBoundsException.class, () -> skeleton.filterInstructions(accounts, discriminator));
     assertThrowsExactly(IndexOutOfBoundsException.class,
-        () -> skeleton.filterInstructionsWithoutTableAccounts(discriminator));
+        () -> skeleton.filterInstructionsWithoutTableAccounts(discriminator)
+    );
     assertThrowsExactly(IndexOutOfBoundsException.class,
-        () -> skeleton.filterInstructionsWithoutAccounts(discriminator));
+        () -> skeleton.filterInstructionsWithoutAccounts(discriminator)
+    );
   }
 
   @Test
@@ -366,7 +374,7 @@ final class TransactionSkeletonParseTests {
             + 1 + PublicKey.PUBLIC_KEY_LENGTH
             + Transaction.BLOCK_HASH_LENGTH
             + 1 + 4
-    ];
+        ];
     int o = 0;
     data[o++] = 1;                            // one signature
     o += Transaction.SIGNATURE_LENGTH;
@@ -403,7 +411,8 @@ final class TransactionSkeletonParseTests {
     final byte[] data = Base64.getDecoder().decode(VERSIONED_TX);
     final var original = TransactionSkeleton.deserializeSkeleton(data);
     assertTrue(original.numAccounts() > original.numIncludedAccounts(),
-        "fixture must contain lookup-table accounts");
+        "fixture must contain lookup-table accounts"
+    );
 
     // A program id must come from the statically included keys, never from the first loaded
     // lookup-table account. Keep the expanded array populated to prove the static-key bound
@@ -562,7 +571,7 @@ final class TransactionSkeletonParseTests {
             + 2 + (signatures * PublicKey.PUBLIC_KEY_LENGTH)
             + Transaction.BLOCK_HASH_LENGTH
             + 1 + 1
-    ];
+        ];
     int o = 0;
     canonical128[o++] = (byte) 0x80;
     canonical128[o++] = 1;
@@ -660,7 +669,8 @@ final class TransactionSkeletonParseTests {
     tx.setRecentBlockHash(new byte[Transaction.BLOCK_HASH_LENGTH]);
     tx.sign(feePayer);
     assertTrue(TransactionSkeleton.deserializeSkeleton(tx.serialized()).isLegacy(),
-        "createTx without tables is expected to emit a legacy message");
+        "createTx without tables is expected to emit a legacy message"
+    );
     return toVersionedWithoutTables(tx.serialized(), ((TransactionRecord) tx).messageOffset());
   }
 
@@ -791,7 +801,8 @@ final class TransactionSkeletonParseTests {
     // unresolvable and must read as null while every included account still resolves.
     final var versioned = skeleton(VERSIONED_TX);
     assertTrue(versioned.numAccounts() > versioned.numIncludedAccounts(),
-        "the fixture must load accounts from tables");
+        "the fixture must load accounts from tables"
+    );
     final var included = versioned.parseAccounts();
     int nulls = 0, resolved = 0;
     for (final var ix : versioned.parseInstructions(included)) {

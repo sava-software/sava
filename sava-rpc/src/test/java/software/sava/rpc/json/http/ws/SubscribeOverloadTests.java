@@ -65,11 +65,15 @@ final class SubscribeOverloadTests {
   void signatureSubscribeDefaultsReceivedNotificationOffOutsideProcessed() {
     try (final var ws = websocket()) {
       assertTrue(ws.signatureSubscribe(SIG_A, (final TxResult _) -> {
-      }));
+          }
+      ));
       assertFalse(ws.signatureSubscribe(SIG_A, (final TxResult _) -> {
-      }), "the duplicate must be rejected through the same overload");
+              }
+          ), "the duplicate must be rejected through the same overload"
+      );
       assertEquals("""
-          {"jsonrpc":"2.0","id":2,"method":"signatureSubscribe","params":["%s",{"commitment":"confirmed","enableReceivedNotification":false}]}""".formatted(SIG_A), onlyFrame(ws));
+          {"jsonrpc":"2.0","id":2,"method":"signatureSubscribe","params":["%s",{"commitment":"confirmed","enableReceivedNotification":false}]}""".formatted(SIG_A), onlyFrame(ws)
+      );
     }
   }
 
@@ -77,11 +81,14 @@ final class SubscribeOverloadTests {
   void signatureSubscribeProcessedCommitmentEnablesReceivedNotification() {
     try (final var ws = websocket()) {
       assertTrue(ws.signatureSubscribe(Commitment.PROCESSED, SIG_B, (final TxResult _) -> {
-      }));
+          }
+      ));
       assertFalse(ws.signatureSubscribe(Commitment.PROCESSED, SIG_B, (final TxResult _) -> {
-      }));
+          }
+      ));
       assertEquals("""
-          {"jsonrpc":"2.0","id":2,"method":"signatureSubscribe","params":["%s",{"commitment":"processed","enableReceivedNotification":true}]}""".formatted(SIG_B), onlyFrame(ws));
+          {"jsonrpc":"2.0","id":2,"method":"signatureSubscribe","params":["%s",{"commitment":"processed","enableReceivedNotification":true}]}""".formatted(SIG_B), onlyFrame(ws)
+      );
     }
   }
 
@@ -90,17 +97,23 @@ final class SubscribeOverloadTests {
     try (final var ws = websocket()) {
       final var onSub = new AtomicReference<Subscription<TxResult>>();
       assertTrue(ws.signatureSubscribe(SIG_C, onSub::set, _ -> {
-      }));
+          }
+      ));
       assertFalse(ws.signatureSubscribe(SIG_C, onSub::set, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.signatureSubscribe(SIG_D, true, null, _ -> {
-      }));
+          }
+      ));
       assertFalse(ws.signatureSubscribe(SIG_D, true, null, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.signatureSubscribe(Commitment.PROCESSED, SIG_E, null, _ -> {
-      }));
+          }
+      ));
       assertFalse(ws.signatureSubscribe(Commitment.PROCESSED, SIG_E, null, _ -> {
-      }));
+          }
+      ));
 
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
@@ -123,13 +136,17 @@ final class SubscribeOverloadTests {
     try (final var ws = websocket()) {
       final var onSub = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
       assertTrue(ws.accountSubscribe(KEY, onSub::set, _ -> {
-      }));
+          }
+      ));
       assertFalse(ws.accountSubscribe(KEY, onSub::set, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.accountSubscribe(Commitment.FINALIZED, KEY, _ -> {
-      }));
+          }
+      ));
       assertFalse(ws.accountSubscribe(Commitment.FINALIZED, KEY, _ -> {
-      }));
+          }
+      ));
 
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
@@ -146,13 +163,17 @@ final class SubscribeOverloadTests {
     try (final var ws = websocket()) {
       final var onSub = new AtomicReference<Subscription<TxLogs>>();
       assertTrue(ws.logsSubscribe(KEY, onSub::set, _ -> {
-      }));
+          }
+      ));
       assertFalse(ws.logsSubscribe(KEY, onSub::set, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.logsSubscribe(Commitment.FINALIZED, KEY, _ -> {
-      }));
+          }
+      ));
       assertFalse(ws.logsSubscribe(Commitment.FINALIZED, KEY, _ -> {
-      }));
+          }
+      ));
 
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
@@ -169,7 +190,8 @@ final class SubscribeOverloadTests {
   void programSubscribeWithFilters() {
     try (final var ws = websocket()) {
       assertTrue(ws.programSubscribe(KEY, List.of(Filter.createDataSizeFilter(165)), _ -> {
-      }));
+          }
+      ));
       final var filtersMustNotBeInspected = new java.util.AbstractList<Filter>() {
         @Override
         public Filter get(final int index) {
@@ -182,7 +204,8 @@ final class SubscribeOverloadTests {
         }
       };
       assertFalse(ws.programSubscribe(KEY, filtersMustNotBeInspected, _ -> {
-      }));
+          }
+      ));
       final var frame = onlyFrame(ws);
       assertTrue(frame.contains("\"filters\":[{\"dataSize\":165}]"), frame);
       assertTrue(frame.contains("\"commitment\":\"confirmed\""), frame);
@@ -194,14 +217,18 @@ final class SubscribeOverloadTests {
     try (final var ws = websocket()) {
       final var onSub = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
       assertTrue(ws.programSubscribe(KEY, onSub::set, _ -> {
-      }));
+          }
+      ));
       assertFalse(ws.programSubscribe(KEY, onSub::set, _ -> {
-      }));
+          }
+      ));
       final var otherProgram = PublicKey.fromBase58Encoded("GLAMbTqav9N9witRjswJ8enwp9vv5G8bsSJ2kPJ4rcyc");
       assertTrue(ws.programSubscribe(Commitment.FINALIZED, otherProgram, List.of(Filter.createDataSizeFilter(80)), _ -> {
-      }));
+          }
+      ));
       assertFalse(ws.programSubscribe(Commitment.FINALIZED, otherProgram, List.of(Filter.createDataSizeFilter(80)), _ -> {
-      }));
+          }
+      ));
 
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
@@ -222,12 +249,15 @@ final class SubscribeOverloadTests {
       final var mint = PublicKey.fromBase58Encoded("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
       final var owner = PublicKey.fromBase58Encoded("5q4WfFbcUggHhsvga263fvqwYhsBpAHkkfkdbY82S5J1");
       assertTrue(ws.subscribeToTokenAccount(mint, owner, _ -> {
-      }));
+          }
+      ));
       // keyed by the token program, so any second token-account subscription is a duplicate
       assertFalse(ws.subscribeToTokenAccount(mint, owner, _ -> {
-      }));
+          }
+      ));
       assertFalse(ws.subscribeToTokenAccount(Commitment.CONFIRMED, mint, owner, _ -> {
-      }));
+          }
+      ));
 
       final var frame = onlyFrame(ws);
       assertTrue(frame.contains('"' + SolanaAccounts.MAIN_NET.tokenProgram().toBase58() + '"'), frame);

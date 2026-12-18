@@ -191,11 +191,13 @@ final class Token2022MainnetConformanceTests {
       assertEquals(fixture.sha256(), sha256(fixture.data()), fixture + ": recorded digest");
       assertTrue(fixture.slot() > 0, fixture + ": every capture records the slot it was read at");
       assertFalse(fixture.note().isBlank(),
-          fixture + ": every capture says why it is in the corpus, or it cannot be re-picked");
+          fixture + ": every capture says why it is in the corpus, or it cannot be re-picked"
+      );
       // "mint", "account" and "multisig" are the node's own words for the three states this
       // program stores, so the manifest's kind column is checked rather than trusted.
       assertEquals(string(fixture.parsed().get("type")), fixture.kind(),
-          fixture + ": the node and the manifest must agree on the account kind");
+          fixture + ": the node and the manifest must agree on the account kind"
+      );
     }
   }
 
@@ -251,7 +253,8 @@ final class Token2022MainnetConformanceTests {
       }
       final int subset = mask;
       assertNotEquals(naturalTlv, total,
-          () -> "the extension subset 0x" + Integer.toHexString(subset) + " reaches Multisig::LEN");
+          () -> "the extension subset 0x" + Integer.toHexString(subset) + " reaches Multisig::LEN"
+      );
     }
   }
 
@@ -288,7 +291,8 @@ final class Token2022MainnetConformanceTests {
       assertEquals(written.length, write(decoded, written), fixture + ": bytes written");
       assertArrayEquals(fixture.data(), written, fixture + ": byte-exact round trip");
       assertEquals(decoded, decode(fixture.address(), written, fixture.kind()),
-          fixture + ": re-reading the written bytes");
+          fixture + ": re-reading the written bytes"
+      );
     }
   }
 
@@ -306,22 +310,25 @@ final class Token2022MainnetConformanceTests {
       ++multisigs;
       assertEquals(355, fixture.length(), fixture + ": Multisig::LEN");
       assertEquals("multisig", string(fixture.parsed().get("type")),
-          fixture + ": the node decodes these bytes as a multisig");
+          fixture + ": the node decodes these bytes as a multisig"
+      );
 
       final var expected =
           "Account data of 355 bytes is the length of a Multisig, which is never extensible.";
       final var address = fixture.key();
       final byte[] data = fixture.data();
       assertEquals(expected, assertThrows(
-          IllegalArgumentException.class,
-          () -> Token2022.read(address, data),
-          fixture + ": the mint reader must refuse a multisig-length account"
-      ).getMessage());
+              IllegalArgumentException.class,
+              () -> Token2022.read(address, data),
+              fixture + ": the mint reader must refuse a multisig-length account"
+          ).getMessage()
+      );
       assertEquals(expected, assertThrows(
-          IllegalArgumentException.class,
-          () -> Token2022Account.read(address, data),
-          fixture + ": the token-account reader must refuse a multisig-length account"
-      ).getMessage());
+              IllegalArgumentException.class,
+              () -> Token2022Account.read(address, data),
+              fixture + ": the token-account reader must refuse a multisig-length account"
+          ).getMessage()
+      );
     }
     assertEquals(1, multisigs, "the corpus must carry exactly one real multisig");
   }
@@ -348,7 +355,8 @@ final class Token2022MainnetConformanceTests {
       final var parsed = fixture.parsedExtensions();
       final var extensions = extensionsOf(decoded);
       assertEquals(parsed.size(), extensions.size(),
-          fixture + ": the node and this library must find the same number of extensions");
+          fixture + ": the node and this library must find the same number of extensions"
+      );
       int i = 0;
       for (final var extension : extensions) {
         assertExtension(fixture, object(parsed.get(i++)), extension);
@@ -361,7 +369,8 @@ final class Token2022MainnetConformanceTests {
                                         final AccountType expected) {
     // A base-length account has no discriminant byte at all; anything longer carries one.
     assertEquals(fixture.length() == 82 || fixture.length() == 165 ? null : expected, decoded,
-        fixture + ": account type discriminant");
+        fixture + ": account type discriminant"
+    );
   }
 
   private static void assertMintState(final Fixture fixture,
@@ -384,7 +393,8 @@ final class Token2022MainnetConformanceTests {
     assertEquals(string(info.get("mint")), account.mint().toBase58(), fixture + ": mint");
     assertEquals(string(info.get("owner")), account.owner().toBase58(), fixture + ": owner");
     assertEquals(u64(object(info.get("tokenAmount")).get("amount")), account.amount(),
-        fixture + ": amount");
+        fixture + ": amount"
+    );
     assertEquals(
         switch (account.state()) {
           case Uninitialized -> "uninitialized";
@@ -398,7 +408,8 @@ final class Token2022MainnetConformanceTests {
     // parse, and the delegated amount only appears alongside a delegate.
     assertCOption(info.get("delegate"), account.delegate(), fixture + ": delegate");
     assertEquals(info.containsKey("delegate") ? 1 : 0, account.delegateOption(),
-        fixture + ": delegate option tag");
+        fixture + ": delegate option tag"
+    );
     assertEquals(
         info.containsKey("delegatedAmount")
             ? u64(object(info.get("delegatedAmount")).get("amount"))
@@ -408,11 +419,13 @@ final class Token2022MainnetConformanceTests {
     );
     assertCOption(info.get("closeAuthority"), account.closeAuthority(), fixture + ": closeAuthority");
     assertEquals(info.containsKey("closeAuthority") ? 1 : 0, account.closeAuthorityOption(),
-        fixture + ": close authority option tag");
+        fixture + ": close authority option tag"
+    );
     assertEquals(info.get("isNative"), account.isNativeOption() == 1, fixture + ": isNative option tag");
     if (Boolean.TRUE.equals(info.get("isNative"))) {
       assertEquals(u64(object(info.get("rentExemptReserve")).get("amount")), account.isNative(),
-          fixture + ": rentExemptReserve");
+          fixture + ": rentExemptReserve"
+      );
     } else {
       assertEquals(0L, account.isNative(), fixture + ": a non-native account has no rent-exempt reserve");
     }
@@ -432,14 +445,18 @@ final class Token2022MainnetConformanceTests {
       case "transferFeeConfig" -> {
         final var config = assertInstanceOf(TransferFeeConfig.class, decoded, where);
         assertZeroable(state.get("transferFeeConfigAuthority"), config.transferFeeConfigAuthority(),
-            where + "transferFeeConfigAuthority");
+            where + "transferFeeConfigAuthority"
+        );
         assertZeroable(state.get("withdrawWithheldAuthority"), config.withdrawWithheldAuthority(),
-            where + "withdrawWithheldAuthority");
+            where + "withdrawWithheldAuthority"
+        );
         assertEquals(u64(state.get("withheldAmount")), config.withheldAmount(), where + "withheldAmount");
         assertTransferFee(object(state.get("olderTransferFee")), config.olderTransferFee(),
-            where + "olderTransferFee.");
+            where + "olderTransferFee."
+        );
         assertTransferFee(object(state.get("newerTransferFee")), config.newerTransferFee(),
-            where + "newerTransferFee.");
+            where + "newerTransferFee."
+        );
       }
       case "transferFeeAmount" -> assertEquals(
           u64(state.get("withheldAmount")),
@@ -455,37 +472,50 @@ final class Token2022MainnetConformanceTests {
         final var config = assertInstanceOf(ConfidentialTransferMint.class, decoded, where);
         assertZeroable(state.get("authority"), config.authority(), where + "authority");
         assertEquals(state.get("autoApproveNewAccounts"), config.autoApproveNewAccounts(),
-            where + "autoApproveNewAccounts");
+            where + "autoApproveNewAccounts"
+        );
         // The auditor key is an ElGamal public key, printed base64 rather than base58, and
         // zeroable the same way an address is.
         assertZeroableBytes(state.get("auditorElgamalPubkey"), config.auditorElGamalKey().toByteArray(),
-            where + "auditorElgamalPubkey");
+            where + "auditorElgamalPubkey"
+        );
       }
       case "confidentialTransferAccount" -> {
         final var account = assertInstanceOf(ConfidentialTransferAccount.class, decoded, where);
         assertEquals(state.get("approved"), account.approved(), where + "approved");
         assertArrayEquals(base64(state.get("elgamalPubkey")), account.elgamalPubkey().toByteArray(),
-            where + "elgamalPubkey");
+            where + "elgamalPubkey"
+        );
         assertArrayEquals(base64(state.get("pendingBalanceLo")), account.pendingBalanceLo(),
-            where + "pendingBalanceLo");
+            where + "pendingBalanceLo"
+        );
         assertArrayEquals(base64(state.get("pendingBalanceHi")), account.pendingBalanceHi(),
-            where + "pendingBalanceHi");
+            where + "pendingBalanceHi"
+        );
         assertArrayEquals(base64(state.get("availableBalance")), account.availableBalance(),
-            where + "availableBalance");
+            where + "availableBalance"
+        );
         assertArrayEquals(base64(state.get("decryptableAvailableBalance")),
-            account.decryptableAvailableBalance(), where + "decryptableAvailableBalance");
+            account.decryptableAvailableBalance(), where + "decryptableAvailableBalance"
+        );
         assertEquals(state.get("allowConfidentialCredits"), account.allowConfidentialCredits(),
-            where + "allowConfidentialCredits");
+            where + "allowConfidentialCredits"
+        );
         assertEquals(state.get("allowNonConfidentialCredits"), account.allowNonConfidentialCredits(),
-            where + "allowNonConfidentialCredits");
+            where + "allowNonConfidentialCredits"
+        );
         assertEquals(u64(state.get("pendingBalanceCreditCounter")),
-            account.pendingBalanceCreditCounter(), where + "pendingBalanceCreditCounter");
+            account.pendingBalanceCreditCounter(), where + "pendingBalanceCreditCounter"
+        );
         assertEquals(u64(state.get("maximumPendingBalanceCreditCounter")),
-            account.maximumPendingBalanceCreditCounter(), where + "maximumPendingBalanceCreditCounter");
+            account.maximumPendingBalanceCreditCounter(), where + "maximumPendingBalanceCreditCounter"
+        );
         assertEquals(u64(state.get("expectedPendingBalanceCreditCounter")),
-            account.expectedPendingBalanceCreditCounter(), where + "expectedPendingBalanceCreditCounter");
+            account.expectedPendingBalanceCreditCounter(), where + "expectedPendingBalanceCreditCounter"
+        );
         assertEquals(u64(state.get("actualPendingBalanceCreditCounter")),
-            account.actualPendingBalanceCreditCounter(), where + "actualPendingBalanceCreditCounter");
+            account.actualPendingBalanceCreditCounter(), where + "actualPendingBalanceCreditCounter"
+        );
       }
       case "defaultAccountState" -> assertEquals(
           switch (assertInstanceOf(DefaultAccountState.class, decoded, where).state()) {
@@ -506,13 +536,17 @@ final class Token2022MainnetConformanceTests {
         final var config = assertInstanceOf(InterestBearingConfig.class, decoded, where);
         assertZeroable(state.get("rateAuthority"), config.rateAuthority(), where + "rateAuthority");
         assertEquals(u64(state.get("initializationTimestamp")), config.initializationTimestamp(),
-            where + "initializationTimestamp");
+            where + "initializationTimestamp"
+        );
         assertEquals(u64(state.get("initializationTimestamp")), config.unixTimestamp(),
-            where + "unixTimestamp is the same field under its wire name");
+            where + "unixTimestamp is the same field under its wire name"
+        );
         assertEquals(u64(state.get("preUpdateAverageRate")), config.preUpdateAverageRate(),
-            where + "preUpdateAverageRate");
+            where + "preUpdateAverageRate"
+        );
         assertEquals(u64(state.get("lastUpdateTimestamp")), config.lastUpdateTimestamp(),
-            where + "lastUpdateTimestamp");
+            where + "lastUpdateTimestamp"
+        );
         assertEquals(u64(state.get("currentRate")), config.currentRate(), where + "currentRate");
       }
       case "cpiGuard" -> assertEquals(
@@ -540,11 +574,14 @@ final class Token2022MainnetConformanceTests {
         assertZeroable(state.get("authority"), config.authority(), where + "authority");
         assertZeroableBytes(state.get("withdrawWithheldAuthorityElgamalPubkey"),
             config.withdrawWithheldAuthorityElgamalPubkey().toByteArray(),
-            where + "withdrawWithheldAuthorityElgamalPubkey");
+            where + "withdrawWithheldAuthorityElgamalPubkey"
+        );
         assertEquals(state.get("harvestToMintEnabled"), config.harvestToMintEnabled(),
-            where + "harvestToMintEnabled");
+            where + "harvestToMintEnabled"
+        );
         assertArrayEquals(base64(state.get("withheldAmount")), config.withheldAmount(),
-            where + "withheldAmount");
+            where + "withheldAmount"
+        );
       }
       case "confidentialTransferFeeAmount" -> assertArrayEquals(
           base64(state.get("withheldAmount")),
@@ -571,7 +608,8 @@ final class Token2022MainnetConformanceTests {
           final var entry = array(pair);
           assertEquals(2, entry.size(), where + "additionalMetadata entries are key/value pairs");
           assertNull(expected.put(string(entry.get(0)), string(entry.get(1))),
-              where + "additionalMetadata keys are unique");
+              where + "additionalMetadata keys are unique"
+          );
         }
         assertEquals(expected, metadata.additionalMetadata(), where + "additionalMetadata");
         assertEquals(
@@ -611,11 +649,14 @@ final class Token2022MainnetConformanceTests {
       case "confidentialMintBurn" -> {
         final var mintBurn = assertInstanceOf(ConfidentialMintBurn.class, decoded, where);
         assertArrayEquals(base64(state.get("confidentialSupply")), mintBurn.confidentialSupply(),
-            where + "confidentialSupply");
+            where + "confidentialSupply"
+        );
         assertArrayEquals(base64(state.get("decryptableSupply")), mintBurn.decryptableSupply(),
-            where + "decryptableSupply");
+            where + "decryptableSupply"
+        );
         assertArrayEquals(base64(state.get("supplyElgamalPubkey")),
-            mintBurn.supplyElGamalPubKey().toByteArray(), where + "supplyElgamalPubkey");
+            mintBurn.supplyElGamalPubKey().toByteArray(), where + "supplyElgamalPubkey"
+        );
         assertArrayEquals(base64(state.get("pendingBurn")), mintBurn.pendingBurn(), where + "pendingBurn");
       }
       case "scaledUiAmountConfig" -> {
@@ -623,11 +664,14 @@ final class Token2022MainnetConformanceTests {
         assertZeroable(state.get("authority"), config.authority(), where + "authority");
         // Printed as a decimal string, not a JSON number: the wire field is an f64.
         assertEquals(Double.parseDouble(string(state.get("multiplier"))), config.multiplier(),
-            where + "multiplier");
+            where + "multiplier"
+        );
         assertEquals(u64(state.get("newMultiplierEffectiveTimestamp")),
-            config.newMultiplierEffectiveTimestamp(), where + "newMultiplierEffectiveTimestamp");
+            config.newMultiplierEffectiveTimestamp(), where + "newMultiplierEffectiveTimestamp"
+        );
         assertEquals(Double.parseDouble(string(state.get("newMultiplier"))), config.newMultiplier(),
-            where + "newMultiplier");
+            where + "newMultiplier"
+        );
       }
       case "pausableConfig" -> {
         final var config = assertInstanceOf(PausableConfig.class, decoded, where);
@@ -653,7 +697,8 @@ final class Token2022MainnetConformanceTests {
     assertEquals(u64(parsed.get("epoch")), fee.epoch(), where + "epoch");
     assertEquals(u64(parsed.get("maximumFee")), fee.maximumFee(), where + "maximumFee");
     assertEquals(u64(parsed.get("transferFeeBasisPoints")), fee.transferFeeBasisPoints(),
-        where + "transferFeeBasisPoints");
+        where + "transferFeeBasisPoints"
+    );
   }
 
   /// A zeroable option: the field is always present on the wire and absence is 32 zero bytes,

@@ -129,12 +129,14 @@ final class SolanaJsonRpcWebsocketReconnectTests {
   private static void assertSent(final RecordingWebSocket socket, final String method, final String key) {
     assertTrue(
         socket.sentText.stream().anyMatch(m -> m.contains("\"method\":\"" + method + '"') && m.contains(key)),
-        method + " for " + key + " not sent: " + socket.sentText);
+        method + " for " + key + " not sent: " + socket.sentText
+    );
   }
 
   private static void assertNotSent(final RecordingWebSocket socket, final String method) {
     assertTrue(socket.sentText.stream().noneMatch(m -> m.contains("\"method\":\"" + method + '"')),
-        method + " should not have been sent: " + socket.sentText);
+        method + " should not have been sent: " + socket.sentText
+    );
   }
 
   private static void assertLifecycleLockReleased(final SolanaJsonRpcWebsocket ws,
@@ -146,7 +148,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       ws.lock.unlock();
     }
     assertEquals(0, retainedHolds,
-        path + " must return without retaining the lifecycle lock");
+        path + " must return without retaining the lifecycle lock"
+    );
   }
 
   /// A subscription re-sent inside the reconnect window is skipped on that pass —
@@ -195,7 +198,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       clock.advanceMillis(TIMINGS.reConnectDelay() + 1);
       ws.onPing(socket, ByteBuffer.allocate(0));
       assertEquals(sentOnOpen + 1, socket.sentText.size(),
-          "the failed subscription send should retry after the window: " + socket.sentText);
+          "the failed subscription send should retry after the window: " + socket.sentText
+      );
       assertSent(socket, "slotSubscribe", "");
       // The ping is a question for the peer, and this end re-sending a subscription is not an
       // answer to it. Suppressing the ping on a cycle that wrote — which is what this used to
@@ -240,7 +244,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       ws.onText(socket, java.nio.CharBuffer.wrap("{\"jsonrpc\":\"2.0\",\"result\":3,\"id\":4}"), true);
       assertDoesNotThrow(() -> ws.checkCycle(0L));
       assertEquals(1, socket.pings,
-          "a connection silent outbound must still poke the peer, however chatty the peer is");
+          "a connection silent outbound must still poke the peer, however chatty the peer is"
+      );
     }
   }
 
@@ -316,9 +321,11 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       assertInstanceOf(IllegalStateException.class, errors.getFirst());
       assertEquals(
           "Ping send to api.mainnet-beta.solana.com has not completed in 60001ms; replacing the connection.",
-          errors.getFirst().getMessage());
+          errors.getFirst().getMessage()
+      );
       assertTrue(pingErrors.isEmpty(),
-          "a send deadline is not an exceptionally completed send and has no onPingError event");
+          "a send deadline is not an exceptionally completed send and has no onPingError event"
+      );
     }
   }
 
@@ -383,9 +390,11 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       assertInstanceOf(IllegalStateException.class, errors.getFirst());
       assertEquals(
           "Ping to api.mainnet-beta.solana.com has gone unanswered for 60001ms; replacing the connection.",
-          errors.getFirst().getMessage());
+          errors.getFirst().getMessage()
+      );
       assertTrue(pingErrors.isEmpty(),
-          "a successfully sent frame has no failed-send observation even when its answer times out");
+          "a successfully sent frame has no failed-send observation even when its answer times out"
+      );
 
       assertDoesNotThrow(() -> ws.checkCycle(0L));
       assertEquals(1, socket.pings, "an escalated connection must not receive another ping");
@@ -436,9 +445,11 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       assertDoesNotThrow(staleDelivery::run);
       assertAll(
           () -> assertFalse(successor.aborted,
-              "the predecessor's stale delivery has no authority over its successor"),
+              "the predecessor's stale delivery has no authority over its successor"
+          ),
           () -> assertEquals(java.util.List.of(terminal), errors,
-              "the losing maintenance finding is not reported as a second terminal event")
+              "the losing maintenance finding is not reported as a second terminal event"
+          )
       );
     }
   }
@@ -507,10 +518,12 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var deadline = ws.preparePingDeadlineTransition();
       assertNotNull(deadline);
       assertFalse(ws.lock.isHeldByCurrentThread(),
-          "the test-only snapshot must release its temporary lifecycle hold before interposing peer contact");
+          "the test-only snapshot must release its temporary lifecycle hold before interposing peer contact"
+      );
       ws.answerPingDeadlineTransition(deadline);
       assertNull(ws.claimPingDeadlineTransition(deadline),
-          "peer contact won the probe CAS after the deadline observation");
+          "peer contact won the probe CAS after the deadline observation"
+      );
       assertFalse(socket.aborted);
       assertTrue(errors.isEmpty());
 
@@ -582,11 +595,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var deadline = ws.preparePingDeadlineTransition();
       assertNotNull(deadline, "the pending send is past its admission-time deadline");
       assertFalse(ws.lock.isHeldByCurrentThread(),
-          "the test-only snapshot must release its temporary lifecycle hold before interposing send completion");
+          "the test-only snapshot must release its temporary lifecycle hold before interposing send completion"
+      );
 
       socket.deferredPings.getFirst().complete(socket);
       assertNull(ws.claimPingDeadlineTransition(deadline),
-          "send completion won sentAt and invalidated the admission-time claim");
+          "send completion won sentAt and invalidated the admission-time claim"
+      );
 
       clock.advanceMillis(TIMINGS.pingDelay());
       assertDoesNotThrow(() -> ws.checkCycle(0L));
@@ -763,11 +778,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       ws.onText(second, CharBuffer.wrap("""
           {"jsonrpc":"2.0","method":"accountNotification","params":{"subscription":4242,\
           "result":{"context":{"slot":1},"value":{"data":["dGVzdA==","base64"],"executable":false,\
-          "lamports":1,"owner":"11111111111111111111111111111111","rentEpoch":0,"space":4}}}}"""), true);
+          "lamports":1,"owner":"11111111111111111111111111111111","rentEpoch":0,"space":4}}}}"""), true
+      );
 
       assertEquals(0, notifications.get(), "a stale subscription id must not dispatch");
       assertTrue(second.sentText.stream().anyMatch(m -> m.contains("accountUnsubscribe")),
-          "an unknown subscription id should be unsubscribed: " + second.sentText);
+          "an unknown subscription id should be unsubscribed: " + second.sentText
+      );
     }
   }
 
@@ -823,7 +840,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(
         TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null,
-        (_, error) -> seen.set(error))) {
+        (_, error) -> seen.set(error)
+    )) {
       assertTrue(ws.slotSubscribe(_ -> {
       }));
       final var socket = new RecordingWebSocket();
@@ -851,7 +869,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null);
     ws.accountSubscribe(ACCOUNT_A, _ -> {
-    });
+        }
+    );
     ws.slotSubscribe(_ -> {
     });
     final var socket = new RecordingWebSocket();
@@ -897,7 +916,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
   void subscriptionsMadeBeforeConnectAreFlushedOnOpen() {
     try (final var ws = websocket(TIMINGS)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       assertSent(socket, "accountSubscribe", ACCOUNT_A.toBase58());
@@ -914,14 +934,17 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       final var sig = "2nBhEBYYvfaAe16UMNqRHre4YNSskvuYgx3M6E4JP1oDYvZEJHvoPzyUidNgNX5r9sTyN1J9UxtbCXy2rqYcuyuv";
       assertTrue(ws.signatureSubscribe(sig, true, _ -> {
-      }));
+          }
+      ));
       final var first = new RecordingWebSocket();
       ws.onOpen(first);
       assertSent(first, "signatureSubscribe", sig);
       ws.onText(first, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":24006,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":24006,"id":2}"""), true
+      );
       ws.onText(first, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"signatureNotification","params":{"result":{"context":{"slot":2},"value":{"err":null}},"subscription":24006}}"""), true);
+          {"jsonrpc":"2.0","method":"signatureNotification","params":{"result":{"context":{"slot":2},"value":{"err":null}},"subscription":24006}}"""), true
+      );
 
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
       final var second = new RecordingWebSocket();
@@ -930,7 +953,9 @@ final class SolanaJsonRpcWebsocketReconnectTests {
 
       // and the slot is genuinely free, not merely skipped
       assertTrue(ws.signatureSubscribe(sig, true, _ -> {
-      }), "a completed signature's key must be subscribable again");
+              }
+          ), "a completed signature's key must be subscribable again"
+      );
     }
   }
 
@@ -944,18 +969,21 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var errors = new java.util.ArrayList<RuntimeException>();
       ws.exceptionSubscribe(errors::add);
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       assertSent(socket, "accountSubscribe", ACCOUNT_A.toBase58());
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid params: unsupported encoding"},"id":2}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid params: unsupported encoding"},"id":2}"""), true
+      );
       assertEquals(1, errors.size(), "the rejection still reaches the exception subscribers");
       final var rejection = assertInstanceOf(
           software.sava.rpc.json.http.response.JsonRpcException.class, errors.getFirst());
       assertTrue(rejection.retryAfterSeconds().isEmpty(),
-          "the request id must not masquerade as a retry-after");
+          "the request id must not masquerade as a retry-after"
+      );
 
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
       assertDoesNotThrow(() -> ws.checkCycle(0L));
@@ -963,7 +991,9 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       assertEquals(1, frames, "a rejected subscription must not be re-sent");
 
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }), "the rejected key must be free for a corrected subscribe");
+              }
+          ), "the rejected key must be free for a corrected subscribe"
+      );
     }
   }
 
@@ -976,11 +1006,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var first = new RecordingWebSocket();
       ws.onOpen(first);
       ws.onText(first, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
 
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
       final var second = new RecordingWebSocket();
@@ -1021,14 +1053,17 @@ final class SolanaJsonRpcWebsocketReconnectTests {
         }
         callbackDone.complete(null);
       }
-    }, "stale-pong-maintenance-test");
+    }, "stale-pong-maintenance-test"
+    );
     callback.setDaemon(true);
     try {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.onOpen(first);
       ws.onText(first, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
       // The confirmation's correlation block runs on this thread. If it retained the lifecycle
       // lock, starting the callback below would park that second thread before its clock
       // checkpoint, and the harness would wait for an event which cannot occur. Observe the
@@ -1040,7 +1075,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
         ws.lock.unlock();
       }
       assertEquals(0, confirmationHolds,
-          "subscription confirmation must return with the lifecycle lock released");
+          "subscription confirmation must return with the lifecycle lock released"
+      );
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       assertNotSent(first, "accountUnsubscribe");
 
@@ -1064,7 +1100,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
             () -> assertTrue(callbackDone.isDone()),
             () -> assertNull(callbackFailure.get()),
             () -> assertFalse(callbackRetainedLock.get(),
-                "onPong maintenance must release the lifecycle lock"),
+                "onPong maintenance must release the lifecycle lock"
+            ),
             () -> assertNotSent(first, "accountUnsubscribe"),
             () -> assertTrue(first.aborted),
             () -> assertFalse(successor.aborted)
@@ -1112,7 +1149,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
         }
         callbackDone.complete(null);
       }
-    }, "retired-pong-maintenance-test");
+    }, "retired-pong-maintenance-test"
+    );
     callback.setDaemon(true);
     final var failure = new IOException("deterministic transport retirement");
     try {
@@ -1122,7 +1160,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       callback.start();
       CompletableFuture.anyOf(clock.entered, callbackDone).get(1L, TimeUnit.SECONDS);
       assertTrue(clock.entered.isDone(),
-          "the callback must resolve the transport before retirement");
+          "the callback must resolve the transport before retirement"
+      );
 
       ws.onError(socket, failure);
       assertLifecycleLockReleased(ws, "onError retirement");
@@ -1139,7 +1178,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
           () -> assertFalse(callback.isAlive(), "the released callback must terminate"),
           () -> assertNull(callbackFailure.get()),
           () -> assertFalse(callbackRetainedLock.get(),
-              "onPong maintenance must release the lifecycle lock")
+              "onPong maintenance must release the lifecycle lock"
+          )
       );
     } finally {
       clock.release.complete(null);
@@ -1179,7 +1219,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       clock.advanceMillis(TIMINGS.pingDelay() + 1);
       assertDoesNotThrow(() -> ws.checkCycle(0L));
       assertTrue(second.aborted,
-          "a superseded socket's control frames must not answer the live connection's probe");
+          "a superseded socket's control frames must not answer the live connection's probe"
+      );
       assertTrue(ws.closed(), "the default error policy closes after the live probe times out");
     }
   }
@@ -1197,7 +1238,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       }));
       assertTrue(ws.subscribe("voteSubscribe", "voteUnsubscribe", "voteNotification",
           "vote", "", JsonIterator::readString, null, _ -> {
-          }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
 
@@ -1205,19 +1247,26 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       // of the classification is pinned: a clause silently dropping -32600 or -32601 would
       // leave that subscription registered and fail its re-subscribe below
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32600,"message":"Invalid request"},"id":2}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32600,"message":"Invalid request"},"id":2}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32601,"message":"Method not found"},"id":3}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32601,"message":"Method not found"},"id":3}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid params"},"id":4}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid params"},"id":4}"""), true
+      );
 
       assertTrue(ws.slotSubscribe(_ -> {
-      }), "a rejected slot subscription must free the singleton");
+          }), "a rejected slot subscription must free the singleton"
+      );
       assertTrue(ws.rootSubscribe(_ -> {
-      }), "a rejected root subscription must free the singleton");
+          }), "a rejected root subscription must free the singleton"
+      );
       assertTrue(ws.subscribe("voteSubscribe", "voteUnsubscribe", "voteNotification",
-          "vote", "", JsonIterator::readString, null, _ -> {
-          }), "a rejected generic subscription must free its method key");
+              "vote", "", JsonIterator::readString, null, _ -> {
+              }
+          ), "a rejected generic subscription must free its method key"
+      );
     }
   }
 
@@ -1229,25 +1278,35 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       final var sig = "2EBVM6cB8vAAD93Ktr6Vd8p67XPbQzCJX47MpReuiCXJAtcjaxpvWpcg9Ege1Nr5Tk3a2GFrByT7WPBjdsTycY9b";
       assertTrue(ws.logsSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.signatureSubscribe(sig, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.programSubscribe(ACCOUNT_B, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
 
       for (int id = 2; id <= 4; ++id) {
         ws.onText(socket, CharBuffer.wrap("""
-            {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid params"},"id":""" + id + "}"), true);
+            {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid params"},"id":""" + id + "}"), true
+        );
       }
 
       assertTrue(ws.logsSubscribe(ACCOUNT_A, _ -> {
-      }), "a rejected logs subscription must free its key");
+              }
+          ), "a rejected logs subscription must free its key"
+      );
       assertTrue(ws.signatureSubscribe(sig, _ -> {
-      }), "a rejected signature subscription must free its key");
+              }
+          ), "a rejected signature subscription must free its key"
+      );
       assertTrue(ws.programSubscribe(ACCOUNT_B, _ -> {
-      }), "a rejected program subscription must free its key");
+              }
+          ), "a rejected program subscription must free its key"
+      );
     }
   }
 
@@ -1264,13 +1323,15 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       }));
       assertTrue(ws.subscribe("voteSubscribe", "voteUnsubscribe", "voteNotification",
           "vote", "", JsonIterator::readString, null, _ -> {
-          }));
+          }
+      ));
       final var first = new RecordingWebSocket();
       ws.onOpen(first);
       // msgIds 2, 3, 4 confirm as subIds 10, 11, 12
       for (int id = 2; id <= 4; ++id) {
         ws.onText(first, CharBuffer.wrap("""
-            {"jsonrpc":"2.0","result":""" + (8 + id) + ",\"id\":" + id + "}"), true);
+            {"jsonrpc":"2.0","result":""" + (8 + id) + ",\"id\":" + id + "}"), true
+        );
       }
 
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
@@ -1295,11 +1356,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.logsSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var first = new RecordingWebSocket();
       ws.onOpen(first);
       ws.onText(first, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":555,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":555,"id":2}"""), true
+      );
       assertTrue(ws.logsUnsubscribe(ACCOUNT_A));
       // deliberately not flushed: the connection is about to be replaced
 
@@ -1323,16 +1386,20 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var errors = new java.util.ArrayList<RuntimeException>();
       ws.exceptionSubscribe(errors::add);
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Subscription refused. Node subscription limit reached"},"id":2}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Subscription refused. Node subscription limit reached"},"id":2}"""), true
+      );
       assertEquals(1, errors.size(), "the refusal still reaches the exception subscribers");
 
       assertFalse(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }), "the subscription is still registered, so a duplicate is still a duplicate");
+              }
+          ), "the subscription is still registered, so a duplicate is still a duplicate"
+      );
 
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
       assertDoesNotThrow(() -> ws.checkCycle(0L));
@@ -1349,18 +1416,22 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Subscription refused. Node subscription limit reached"},"id":2}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Subscription refused. Node subscription limit reached"},"id":2}"""), true
+      );
       assertEquals(0, ws.retainedOrdinalEntries(),
-          "the transient answer concludes the attempt: its ordinal dies with it, and the retry takes a fresh one");
+          "the transient answer concludes the attempt: its ordinal dies with it, and the retry takes a fresh one"
+      );
 
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
 
       assertEquals(0, ws.retainedOrdinalEntries(),
-          "cancelling before retry must release the removed registration's attempt ordinal");
+          "cancelling before retry must release the removed registration's attempt ordinal"
+      );
     }
   }
 
@@ -1377,21 +1448,26 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var errors = new java.util.ArrayList<RuntimeException>();
       ws.exceptionSubscribe(errors::add);
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
 
       assertDoesNotThrow(() -> ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error"},"id":null}"""), true));
+          {"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error"},"id":null}"""), true
+      ));
 
       assertEquals(1, errors.size(), "the server's error, not a number-parse failure, is dispatched");
       final var ex = assertInstanceOf(software.sava.rpc.json.http.response.JsonRpcException.class, errors.getFirst());
       assertEquals(-32_700L, ex.code());
       assertTrue(ex.retryAfterSeconds().isEmpty(),
-          "nothing on this path knows a retry-after, and the request id must not masquerade as one");
+          "nothing on this path knows a retry-after, and the request id must not masquerade as one"
+      );
 
       assertFalse(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }), "an uncorrelatable error must not release anything");
+              }
+          ), "an uncorrelatable error must not release anything"
+      );
       // batching is off here, so no batch message exists for a whole-message error to answer
       assertEquals(0, ws.retainedOutstandingBatches());
       assertFalse(ws.batchingRefused());
@@ -1406,9 +1482,11 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.accountSubscribe(ACCOUNT_B, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.slotSubscribe(_ -> {
       }));
       final var socket = new RecordingWebSocket();
@@ -1431,7 +1509,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       socket.failText = new IOException("the frame never left");
       ws.onOpen(socket);
@@ -1441,7 +1520,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       clock.advanceMillis(1L); // inside the window: the failure does not retry hot
       assertDoesNotThrow(() -> ws.checkCycle(0L));
       assertEquals(1, socket.sentText.size(),
-          "a failed attempt retries at the resend cadence, not per cycle");
+          "a failed attempt retries at the resend cadence, not per cycle"
+      );
 
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
       assertDoesNotThrow(() -> ws.checkCycle(0L));
@@ -1450,7 +1530,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
       assertDoesNotThrow(() -> ws.checkCycle(0L));
       assertEquals(2, socket.sentText.size(),
-          "the successful retry stays gated until the server answers");
+          "the successful retry stays gated until the server answers"
+      );
     }
   }
 
@@ -1461,11 +1542,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
 
       socket.failText = new IOException("the frame never left");
@@ -1495,7 +1578,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
         webSocketBuilder.connectTimeout(java.time.Duration.ofMillis(1_000)),
         TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock,
         new RecordingExecutor(), scheduler, null, (_, _, _) -> {
-        }, null, null, null)) {
+    }, null, null, null
+    )) {
       ws.onOpen(socket);
       // inside the window, so the attempt defers — and stays unsettled until its task runs
       final var first = ws.connect();
@@ -1514,7 +1598,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       // dropped completion bridge fail outright instead of parking until PIT's watchdog calls
       // the wedge a timeout.
       assertTrue(first.toCompletableFuture().isDone(),
-          "the scheduled build's completion bridge must settle the attempt");
+          "the scheduled build's completion bridge must settle the attempt"
+      );
       assertSame(socket, first.toCompletableFuture().join(), "both views settle with the one attempt");
       assertSame(socket, second.toCompletableFuture().join());
       assertEquals(1, webSocketBuilder.builds);
@@ -1535,7 +1620,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
         webSocketBuilder.connectTimeout(java.time.Duration.ofMillis(1_000)),
         TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock,
         new RecordingExecutor(), scheduler, null, (_, _, _) -> {
-        }, null, null, null);
+    }, null, null, null
+    );
     ws.onOpen(socket);
     final var deferred = ws.connect();
     assertNotNull(deferred);
@@ -1543,12 +1629,14 @@ final class SolanaJsonRpcWebsocketReconnectTests {
 
     ws.close();
     assertTrue(scheduler.deferred.getFirst().handle().isCancelled(),
-        "close must cancel the scheduler-owned handle, not only the caller bridge");
+        "close must cancel the scheduler-owned handle, not only the caller bridge"
+    );
     final int builtBefore = webSocketBuilder.builds;
     scheduler.deferred.getFirst().task().run();
     assertEquals(builtBefore, webSocketBuilder.builds, "a closed instance must not build a handshake");
     assertTrue(deferred.toCompletableFuture().isCompletedExceptionally(),
-        "the caller holding the deferred attempt learns it was abandoned");
+        "the caller holding the deferred attempt learns it was abandoned"
+    );
   }
 
   /// The resend gate's second clause: a send pending past the resend delay is queued behind a
@@ -1560,7 +1648,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       socket.deferTexts = true;
       ws.onOpen(socket);
@@ -1585,11 +1674,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.logsSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var first = new RecordingWebSocket();
       ws.onOpen(first);
       ws.onText(first, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":555,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":555,"id":2}"""), true
+      );
       assertTrue(ws.logsUnsubscribe(ACCOUNT_A));
 
       first.deferTexts = true;
@@ -1618,15 +1709,18 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
 
       // a signatureNotification carrying the ACCOUNT subscription's id
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"signatureNotification","params":{"result":{"context":{"slot":2},"value":{"err":null}},"subscription":700}}"""), true);
+          {"jsonrpc":"2.0","method":"signatureNotification","params":{"result":{"context":{"slot":2},"value":{"err":null}},"subscription":700}}"""), true
+      );
 
       // the account subscription must still be registered and receiving
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true);
+          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true
+      );
       assertEquals(1, received.size(), "the cross-channel frame must not have removed the mapping");
     }
   }
@@ -1642,16 +1736,20 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":10,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":10,"id":2}"""), true
+      );
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":1,"slot":2},"subscription":99}}"""), true);
+          {"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":1,"slot":2},"subscription":99}}"""), true
+      );
       assertTrue(slots.isEmpty(), "a stale id must not reach the current consumer");
       assertTrue(socket.sentText.stream().anyMatch(m -> m.contains("slotUnsubscribe") && m.contains("[99]")),
-          "the stale server-side subscription is cancelled instead: " + socket.sentText);
+          "the stale server-side subscription is cancelled instead: " + socket.sentText
+      );
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":1,"slot":3},"subscription":10}}"""), true);
+          {"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":1,"slot":3},"subscription":10}}"""), true
+      );
       assertEquals(1, slots.size(), "the matching id still dispatches");
     }
   }
@@ -1665,7 +1763,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.logsSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       assertSent(socket, "logsSubscribe", ACCOUNT_A.toBase58());
@@ -1673,9 +1772,11 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       assertTrue(ws.logsUnsubscribe(ACCOUNT_A), "the local record is removable before confirmation");
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":808,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":808,"id":2}"""), true
+      );
       assertTrue(socket.sentText.stream().anyMatch(m -> m.contains("logsUnsubscribe") && m.contains("[808]")),
-          "the confirmation of a cancelled request must cancel the server side: " + socket.sentText);
+          "the confirmation of a cancelled request must cancel the server side: " + socket.sentText
+      );
       assertEquals(0, ws.retainedRegistrations(), "nothing may linger locally");
     }
   }
@@ -1692,21 +1793,25 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":10,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":10,"id":2}"""), true
+      );
       assertTrue(ws.slotUnsubscribe());
 
       final var successorSlots = new java.util.ArrayList<software.sava.rpc.json.http.response.ProcessedSlot>();
       assertTrue(ws.slotSubscribe(successorSlots::add));
       // successor is still unconfirmed: a late notification for the retired id arrives
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":1,"slot":2},"subscription":10}}"""), true);
+          {"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":1,"slot":2},"subscription":10}}"""), true
+      );
       assertTrue(successorSlots.isEmpty(),
-          "the predecessor's stream must not reach the successor's consumer");
+          "the predecessor's stream must not reach the successor's consumer"
+      );
       // Dropped is not the whole contract: a retired id is KNOWN dead, so the frame is
       // answered with the cancellation its queued obligation already owes. Treating it as
       // merely unconfirmed would warn-and-drop instead, leaving the server subscription live.
       assertTrue(socket.sentText.stream().anyMatch(m -> m.contains("slotUnsubscribe") && m.contains("[10]")),
-          () -> "the retired id must draw its cancellation: " + socket.sentText);
+          () -> "the retired id must draw its cancellation: " + socket.sentText
+      );
     }
   }
 
@@ -1724,12 +1829,14 @@ final class SolanaJsonRpcWebsocketReconnectTests {
         webSocketBuilder.connectTimeout(java.time.Duration.ofMillis(1_000)),
         maximal, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock,
         new RecordingExecutor(), scheduler, null, (_, _, _) -> {
-        }, null, null, null)) {
+    }, null, null, null
+    )) {
       assertNotNull(ws.connect());
       assertEquals(1, webSocketBuilder.builds, "the FIRST attempt is immediate under a maximal throttle");
 
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.onOpen(socket);
       assertEquals(1, socket.sentText.size(), "the INITIAL send is immediate under a maximal resend delay");
     }
@@ -1749,9 +1856,11 @@ final class SolanaJsonRpcWebsocketReconnectTests {
         webSocketBuilder.connectTimeout(java.time.Duration.ofMillis(1_000)),
         TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock,
         new RecordingExecutor(), new RecordingScheduler(), null, (_, _, _) -> {
-        }, null, null, null)) {
+    }, null, null, null
+    )) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
 
       assertNotNull(ws.connect());
       assertEquals(1, webSocketBuilder.builds);
@@ -1763,7 +1872,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       clock.advanceMillis(1_000L);
       delivered = clock.currentTimeMillis();
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
       assertEquals(delivered, ws.lastMessageReceivedTimestamp(), "the adopted socket stamps as current");
     }
   }
@@ -1780,7 +1890,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
         webSocketBuilder.connectTimeout(java.time.Duration.ofMillis(1_000)),
         TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock,
         new RecordingExecutor(), new RecordingScheduler(), null, (_, _, _) -> {
-        }, null, null, null)) {
+    }, null, null, null
+    )) {
       // attempt 1: build completes but its onOpen is withheld, like a slow handshake thread
       assertNotNull(ws.connect());
       assertEquals(1, webSocketBuilder.listeners.size());
@@ -1799,10 +1910,12 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       clock.advanceMillis(1_000L);
       final long delivered = clock.currentTimeMillis();
       ws.onText(socketB, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
       assertEquals(delivered, ws.lastMessageReceivedTimestamp(), "the winner is still current");
       ws.onText(socketA, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":701,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":701,"id":3}"""), true
+      );
       assertEquals(delivered, ws.lastMessageReceivedTimestamp(), "the stale socket cannot stamp");
     }
   }
@@ -1822,7 +1935,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
         new Timings(0, 60_000, 60_000),
         SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock,
         new RecordingExecutor(), new RecordingScheduler(), null, null, (_, _) -> {
-        }, null, null)) {
+    }, null, null
+    )) {
       assertNotNull(ws.connect());
       final var retiredListener = webSocketBuilder.listeners.getFirst();
       retiredListener.onOpen(first);
@@ -1840,7 +1954,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       clock.advanceMillis(1_000L);
       final long delivered = clock.currentTimeMillis();
       ws.onText(successor, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
       assertEquals(delivered, ws.lastMessageReceivedTimestamp(), "the successor remains current");
     }
   }
@@ -1860,7 +1975,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
         new Timings(0, 60_000, 60_000),
         SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock,
         new RecordingExecutor(), new RecordingScheduler(), null, null, (_, _) -> {
-        }, null, null)) {
+    }, null, null
+    )) {
       assertNotNull(ws.connect());
       final var earlierListener = webSocketBuilder.listeners.getFirst();
       earlierListener.onOpen(first);
@@ -1880,7 +1996,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       earlierListener.onOpen(late);
 
       assertTrue(late.aborted,
-          "retirement must never circle back to any prior attempt listener's generation");
+          "retirement must never circle back to any prior attempt listener's generation"
+      );
       assertFalse(successor.aborted, "the live successor must retain ownership");
     }
   }
@@ -1898,7 +2015,9 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       assertTrue(first.aborted);
 
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }), "intent is registrable while no connection exists");
+              }
+          ), "intent is registrable while no connection exists"
+      );
 
       clock.advanceMillis(TIMINGS.reConnectDelay() + 1);
       final var second = new RecordingWebSocket();
@@ -1914,11 +2033,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.logsSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var first = new RecordingWebSocket();
       ws.onOpen(first);
       ws.onText(first, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":555,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":555,"id":2}"""), true
+      );
 
       assertNotNull(ws.connect());
       assertTrue(ws.logsUnsubscribe(ACCOUNT_A), "the registration is removable during the gap");
@@ -1940,7 +2061,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var first = new RecordingWebSocket();
       ws.onOpen(first);
       assertEquals(1, first.sentText.size());
@@ -1964,20 +2086,25 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       final var sig = "2EBVM6cB8vAAD93Ktr6Vd8p67XPbQzCJX47MpReuiCXJAtcjaxpvWpcg9Ege1Nr5Tk3a2GFrByT7WPBjdsTycY9b";
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.logsSubscribe(ACCOUNT_B, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.programSubscribe(ACCOUNT_B, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.signatureSubscribe(sig, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.slotSubscribe(_ -> {
       }));
       assertTrue(ws.rootSubscribe(_ -> {
       }));
       assertTrue(ws.subscribe("voteSubscribe", "voteUnsubscribe", "voteNotification",
           "vote", "", JsonIterator::readString, null, _ -> {
-          }));
+          }
+      ));
       final var first = new RecordingWebSocket();
       ws.onOpen(first);
       assertEquals(7, first.sentText.size());
@@ -2008,7 +2135,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
         webSocketBuilder.connectTimeout(java.time.Duration.ofMillis(1_000)),
         TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock,
         new RecordingExecutor(), scheduler, null, (_, _, _) -> {
-        }, null, null, null)) {
+    }, null, null, null
+    )) {
       ws.onOpen(socket);
       final var first = ws.connect(); // inside the window: deferred
       assertNotNull(first);
@@ -2018,7 +2146,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var second = ws.connect();
       assertNotNull(second);
       assertFalse(second.toCompletableFuture().isDone(),
-          "a fresh view of the still-running attempt, not the cancelled one");
+          "a fresh view of the still-running attempt, not the cancelled one"
+      );
       assertEquals(1, scheduler.deferred.size(), "the cancel admitted no second handshake");
 
       scheduler.deferred.getFirst().task().run();
@@ -2039,7 +2168,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var first = new RecordingWebSocket();
       first.deferTexts = true;
       ws.onOpen(first);
@@ -2056,7 +2186,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
       assertDoesNotThrow(() -> ws.checkCycle(0L));
       assertEquals(1, second.sentText.size(),
-          "the stale failure released its own dead gate, not the successor's: " + second.sentText);
+          "the stale failure released its own dead gate, not the successor's: " + second.sentText
+      );
     }
   }
 
@@ -2081,14 +2212,16 @@ final class SolanaJsonRpcWebsocketReconnectTests {
 
       // frame-safe but semantically invalid: accepted client side, the server's to judge
       assertTrue(ws.signatureSubscribe("sig", _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       assertSent(socket, "signatureSubscribe", "sig");
 
       // the server's verbatim rejection, id-corrected to this exchange's request id
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid Request: Invalid signature provided"},"id":2}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid Request: Invalid signature provided"},"id":2}"""), true
+      );
 
       final var rejection = assertInstanceOf(
           software.sava.rpc.json.http.response.JsonRpcException.class, errors.getFirst());
@@ -2098,10 +2231,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
       assertDoesNotThrow(() -> ws.checkCycle(0L));
       assertEquals(1, socket.sentText.stream().filter(m -> m.contains("signatureSubscribe")).count(),
-          "the rejected request must not re-send: " + socket.sentText);
+          "the rejected request must not re-send: " + socket.sentText
+      );
 
       assertTrue(ws.signatureSubscribe("sig", _ -> {
-      }), "the key is free for a corrected subscribe");
+              }
+          ), "the key is free for a corrected subscribe"
+      );
       assertEquals(0, errors.size() - 1, "one rejection, one report");
     }
   }
@@ -2124,12 +2260,15 @@ final class SolanaJsonRpcWebsocketReconnectTests {
 
       // the predecessor's grant finally arrives: converted to an unsubscribe, id retired
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":10,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":10,"id":2}"""), true
+      );
       assertTrue(socket.sentText.stream().anyMatch(m -> m.contains("slotUnsubscribe") && m.contains("[10]")),
-          "the tombstone converts the grant into a cancellation: " + socket.sentText);
+          "the tombstone converts the grant into a cancellation: " + socket.sentText
+      );
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":1,"slot":2},"subscription":10}}"""), true);
+          {"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":1,"slot":2},"subscription":10}}"""), true
+      );
       assertTrue(successorSlots.isEmpty(), "the cancelled subscription's stream is not the successor's");
     }
   }
@@ -2141,14 +2280,16 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.logsSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       assertTrue(ws.logsUnsubscribe(ACCOUNT_A), "tombstoned before confirmation");
 
       socket.failText = new java.io.IOException("compensation frame never left");
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":808,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":808,"id":2}"""), true
+      );
       final long attempted = socket.sentText.stream().filter(m -> m.contains("logsUnsubscribe")).count();
       assertEquals(1, attempted, "the compensation was attempted");
 
@@ -2173,11 +2314,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       final var received = new java.util.ArrayList<software.sava.rpc.json.http.response.AccountInfo<byte[]>>();
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       assertTrue(ws.accountSubscribe(ACCOUNT_A, received::add));
 
@@ -2186,15 +2329,19 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final int unsubIndex = indexOfSent(socket, m -> m.contains("accountUnsubscribe") && m.contains("[700]"));
       final int resubIndex = indexOfSent(socket, m -> m.contains("accountSubscribe") && m.contains("\"id\":3,"));
       assertTrue(unsubIndex >= 0 && resubIndex > unsubIndex,
-          "the cancellation must precede the resubscribe on the wire: " + socket.sentText);
+          "the cancellation must precede the resubscribe on the wire: " + socket.sentText
+      );
 
       // the server answers in wire order: predecessor cancelled, successor granted fresh
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":4}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":4}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":701,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":701,"id":3}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":701}}"""), true);
+          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":701}}"""), true
+      );
       assertEquals(1, received.size(), "the successor lives under its fresh grant");
     }
   }
@@ -2221,7 +2368,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       final var received = new java.util.ArrayList<software.sava.rpc.json.http.response.AccountInfo<byte[]>>();
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       // cancelled before confirmation: tombstoned, not queued
@@ -2231,27 +2379,34 @@ final class SolanaJsonRpcWebsocketReconnectTests {
 
       // the tombstoned request's late grant converts into a compensating un-subscription
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
       assertSent(socket, "accountUnsubscribe", "[700]");
       // the id-reusing server grants the successor the SAME id...
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":3}"""), true
+      );
       // ...and then acknowledges the compensation that killed it
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":4}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":4}"""), true
+      );
 
       // the ack revived the successor: it re-sends and re-confirms under a fresh grant
       ws.onPong(socket, ByteBuffer.wrap(new byte[0]));
       assertEquals(2, socket.sentText.stream().filter(m -> m.contains("accountSubscribe") && m.contains("\"id\":3,")).count(),
-          "the revived successor re-sends its subscribe: " + socket.sentText);
+          "the revived successor re-sends its subscribe: " + socket.sentText
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":701,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":701,"id":3}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":701}}"""), true);
+          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":701}}"""), true
+      );
       assertEquals(1, received.size(), "the revived successor is served under the fresh grant");
       // the killed id stays retired: its late notifications feed nobody
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":4},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true);
+          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":4},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true
+      );
       assertEquals(1, received.size(), "the cancelled id must not feed the successor");
     }
   }
@@ -2267,23 +2422,28 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // transmits the successor, id 3
 
       // S1's late grant mints U700 after S2's request is already on the wire.
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
       assertSent(socket, "accountUnsubscribe", "[700]");
       // Responses may arrive out of order: the true U acknowledgement lands before S2's grant.
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":4}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":4}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":3}"""), true
+      );
 
       ws.onPong(socket, ByteBuffer.wrap(new byte[0]));
       final long successorSends = socket.sentText.stream()
@@ -2291,7 +2451,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
           .count();
       assertTrue(socket.aborted || successorSends == 2,
           "the ambiguous true acknowledgement must replay or replace the connection, never leave the "
-              + "same-id successor silently mapped: " + socket.sentText);
+              + "same-id successor silently mapped: " + socket.sentText
+      );
     }
   }
 
@@ -2306,7 +2467,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       final var received = new java.util.ArrayList<software.sava.rpc.json.http.response.AccountInfo<byte[]>>();
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
@@ -2314,11 +2476,14 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // transmits the successor, id 3
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true); // mints U700, id 4
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      ); // mints U700, id 4
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":3}"""), true); // successor is live
+          {"jsonrpc":"2.0","result":700,"id":3}"""), true
+      ); // successor is live
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":false,"id":4}"""), true); // U700 changed nothing
+          {"jsonrpc":"2.0","result":false,"id":4}"""), true
+      ); // U700 changed nothing
       ws.onPong(socket, ByteBuffer.wrap(new byte[0]));
 
       final long successorSends = socket.sentText.stream()
@@ -2326,10 +2491,12 @@ final class SolanaJsonRpcWebsocketReconnectTests {
           .count();
       assertTrue(socket.aborted || successorSends == 1,
           "a false acknowledgement must leave the live mapping alone or replace the connection, not "
-              + "duplicate a subscription the server left live: " + socket.sentText);
+              + "duplicate a subscription the server left live: " + socket.sentText
+      );
       if (!socket.aborted) {
         ws.onText(socket, CharBuffer.wrap("""
-            {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true);
+            {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true
+        );
         assertEquals(1, received.size(), "the false acknowledgement must leave the live mapping attached");
       }
     }
@@ -2345,30 +2512,37 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       final var first = new java.util.ArrayList<Long>();
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
-          "K1", "\"p\"", JsonIterator::readLong, null, first::add));
+          "K1", "\"p\"", JsonIterator::readLong, null, first::add
+      ));
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
           "K2", "\"p\"", JsonIterator::readLong, null, _ -> {
-          }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket); // both requests have reached the wire
       assertTrue(ws.unsubscribe("fooNotification", "K2"), "K2 is tombstoned before confirmation");
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":2}"""), true); // K1 owns 55
+          {"jsonrpc":"2.0","result":55,"id":2}"""), true
+      ); // K1 owns 55
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":3}"""), true); // canceled K2 resolves to K1's id
+          {"jsonrpc":"2.0","result":55,"id":3}"""), true
+      ); // canceled K2 resolves to K1's id
 
       final boolean cancelledOwner = socket.sentText.stream()
           .anyMatch(m -> m.contains("fooUnsubscribe") && m.contains("[55]"));
       assertTrue(socket.aborted || !cancelledOwner,
           "the tombstoned loser must not cancel the owner's shared server subscription; replacing "
-              + "the ambiguous connection is also safe: " + socket.sentText);
+              + "the ambiguous connection is also safe: " + socket.sentText
+      );
       if (!socket.aborted) {
         ws.onText(socket, CharBuffer.wrap("""
-            {"jsonrpc":"2.0","method":"fooNotification","params":{"result":7,"subscription":55}}"""), true);
+            {"jsonrpc":"2.0","method":"fooNotification","params":{"result":7,"subscription":55}}"""), true
+        );
         assertEquals(java.util.List.of(7L), first, "the owner remains served by the shared id");
         assertEquals(1, ws.retainedOrdinalEntries(),
-            "the cancelled coalesced loser's ordinal dies with its consumed tombstone");
+            "the cancelled coalesced loser's ordinal dies with its consumed tombstone"
+        );
       }
     }
   }
@@ -2386,11 +2560,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       final var received = new java.util.ArrayList<software.sava.rpc.json.http.response.AccountInfo<byte[]>>();
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
 
       socket.deferTexts = true;
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
@@ -2403,14 +2579,17 @@ final class SolanaJsonRpcWebsocketReconnectTests {
 
       // the grant reuses the id the re-queued cancellation names; the guard must consume it
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":3}"""), true
+      );
       ws.onPong(socket, ByteBuffer.wrap(new byte[0]));
       assertEquals(1, socket.sentText.stream().filter(m -> m.contains("accountUnsubscribe") && m.contains("[700]")).count(),
-          "the re-queued cancellation would kill the reused grant: " + socket.sentText);
+          "the re-queued cancellation would kill the reused grant: " + socket.sentText
+      );
 
       // and the id is live again, out of retirement
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true);
+          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true
+      );
       assertEquals(1, received.size(), "the reused id feeds the successor consumer");
     }
   }
@@ -2424,9 +2603,11 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     final var errors = new java.util.concurrent.atomic.AtomicReference<Throwable>();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null,
-        (_, error) -> errors.set(error))) {
+        (_, error) -> errors.set(error)
+    )) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       assertEquals(1, socket.sentText.size(), "sent once, never answered");
@@ -2435,7 +2616,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       for (int i = 0; i < 3; ++i) {
         clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
         ws.onText(socket, CharBuffer.wrap("""
-            {"jsonrpc":"2.0","result":555,"id":99}"""), true);
+            {"jsonrpc":"2.0","result":555,"id":99}"""), true
+        );
         assertDoesNotThrow(() -> ws.checkCycle(0L));
         assertNull(errors.get(), "inside the deadline nothing escalates");
       }
@@ -2458,35 +2640,44 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var errors = new java.util.ArrayList<RuntimeException>();
       ws.exceptionSubscribe(errors::add);
       assertTrue(ws.logsSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.accountSubscribe(ACCOUNT_B, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":555,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":555,"id":2}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":556,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":556,"id":3}"""), true
+      );
 
       assertTrue(ws.logsUnsubscribe(ACCOUNT_A));
       assertTrue(ws.accountUnsubscribe(ACCOUNT_B));
       ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // flush mints ids 4 and 5, in subId order
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":4}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":4}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":false,"id":5}"""), true);
+          {"jsonrpc":"2.0","result":false,"id":5}"""), true
+      );
       assertTrue(errors.isEmpty(), "acknowledgements, true or false, are not consumer news");
 
       // a correlated rejection of an un-subscription is equally settled — no heuristic needed
       assertTrue(ws.logsSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":557,"id":6}"""), true);
+          {"jsonrpc":"2.0","result":557,"id":6}"""), true
+      );
       assertTrue(ws.logsUnsubscribe(ACCOUNT_A));
       ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // mints id 7
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32602,"message":"some novel wording"},"id":7}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32602,"message":"some novel wording"},"id":7}"""), true
+      );
       assertTrue(errors.isEmpty(), "a correlated un-subscription rejection is a settled double-cancel");
     }
   }
@@ -2505,36 +2696,44 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var first = new java.util.ArrayList<Long>();
       final var second = new java.util.ArrayList<Long>();
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
-          "K1", "\"p\"", JsonIterator::readLong, null, first::add));
+          "K1", "\"p\"", JsonIterator::readLong, null, first::add
+      ));
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
-          "K2", "\"p\"", JsonIterator::readLong, null, second::add));
+          "K2", "\"p\"", JsonIterator::readLong, null, second::add
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":55,"id":2}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":55,"id":3}"""), true
+      );
 
       assertLifecycleLockReleased(ws, "coalesced subscription confirmation");
 
       assertEquals(1, errors.size(), "the coalesced grant is consumer news");
       assertInstanceOf(IllegalStateException.class, errors.getFirst());
       assertTrue(socket.sentText.stream().noneMatch(m -> m.contains("fooUnsubscribe")),
-          "no cancellation may be sent for the owner's subscription: " + socket.sentText);
+          "no cancellation may be sent for the owner's subscription: " + socket.sentText
+      );
 
       // the owner keeps flowing; the loser was released, so its unsubscribe is a no-op
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"fooNotification","params":{"result":7,"subscription":55}}"""), true);
+          {"jsonrpc":"2.0","method":"fooNotification","params":{"result":7,"subscription":55}}"""), true
+      );
       assertEquals(java.util.List.of(7L), first);
       assertTrue(second.isEmpty(), "the loser must not receive the owner's stream");
       assertFalse(ws.unsubscribe("fooNotification", "K2"), "the loser's registration was released");
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"fooNotification","params":{"result":8,"subscription":55}}"""), true);
+          {"jsonrpc":"2.0","method":"fooNotification","params":{"result":8,"subscription":55}}"""), true
+      );
       assertEquals(java.util.List.of(7L, 8L), first, "the owner survives the loser's teardown");
       // and the loser's key is free for a corrected registration
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
-          "K2", "\"q\"", JsonIterator::readLong, null, second::add));
+          "K2", "\"q\"", JsonIterator::readLong, null, second::add
+      ));
     }
   }
 
@@ -2546,9 +2745,11 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     final var errors = new java.util.ArrayList<Throwable>();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null,
-        (_, ex) -> errors.add(ex))) {
+        (_, ex) -> errors.add(ex)
+    )) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       socket.deferTexts = true;
       ws.onOpen(socket); // admits the subscribe; the chain holds it un-transmitted
@@ -2579,15 +2780,19 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     final var errors = new java.util.ArrayList<Throwable>();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null,
-        (_, ex) -> errors.add(ex))) {
+        (_, ex) -> errors.add(ex)
+    )) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.accountSubscribe(ACCOUNT_B, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":800,"id":3}"""), true); // B confirmed; A never answered
+          {"jsonrpc":"2.0","result":800,"id":3}"""), true
+      ); // B confirmed; A never answered
 
       clock.advanceMillis(241_000);
       ws.checkCycle(0L);
@@ -2619,11 +2824,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       ws.onText(socket, CharBuffer.wrap(unknown), true);
       ws.onText(socket, CharBuffer.wrap(unknown), true);
       assertEquals(1, socket.sentText.stream().filter(m -> m.contains("accountUnsubscribe") && m.contains("[999]")).count(),
-          "one in-flight cancellation per id: " + socket.sentText);
+          "one in-flight cancellation per id: " + socket.sentText
+      );
 
       // the acknowledgement re-arms the gate
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":2}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap(unknown), true);
       assertEquals(2, socket.sentText.stream().filter(m -> m.contains("accountUnsubscribe") && m.contains("[999]")).count());
     }
@@ -2639,24 +2846,29 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var errors = new java.util.ArrayList<RuntimeException>();
       ws.exceptionSubscribe(errors::add);
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       ws.checkCycle(0L); // transmits the cancellation, id 3
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":3}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":3}"""), true
+      );
       assertEquals(1, errors.size(), "a cancellation the server failed to run is consumer news");
 
       ws.checkCycle(0L);
       assertEquals(1, socket.sentText.stream().filter(m -> m.contains("accountUnsubscribe") && m.contains("[700]")).count(),
-          "an immediate refusal is retried on the cadence, not at wire speed: " + socket.sentText);
+          "an immediate refusal is retried on the cadence, not at wire speed: " + socket.sentText
+      );
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
       ws.checkCycle(0L);
       assertEquals(2, socket.sentText.stream().filter(m -> m.contains("accountUnsubscribe") && m.contains("[700]")).count(),
-          "the failed cancellation is still owed once its window elapses: " + socket.sentText);
+          "the failed cancellation is still owed once its window elapses: " + socket.sentText
+      );
     }
   }
 
@@ -2671,20 +2883,24 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       ws.exceptionSubscribe(errors::add);
       assertTrue(ws.subscribe("barSubscribe", "barUnsubscribe", "barNotification",
           "K", "\"p\"", JsonIterator::readLong, null, _ -> {
-          }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":77,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":77,"id":2}"""), true
+      );
       assertTrue(ws.unsubscribe("barNotification", "K"));
       ws.checkCycle(0L); // transmits barUnsubscribe, id 3
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32601,"message":"Method not found"},"id":3}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32601,"message":"Method not found"},"id":3}"""), true
+      );
       assertEquals(1, errors.size(), "an uncancellable orphan is consumer news");
 
       ws.checkCycle(0L);
       assertEquals(1, socket.sentText.stream().filter(m -> m.contains("barUnsubscribe")).count(),
-          "retrying the same unrecognized method is pointless: " + socket.sentText);
+          "retrying the same unrecognized method is pointless: " + socket.sentText
+      );
     }
   }
 
@@ -2698,14 +2914,16 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       assertEquals(0, ws.retainedCancellationTombstones(), "no frame, no answer, no tombstone");
       ws.checkCycle(0L);
       assertTrue(socket.sentText.isEmpty(), "nothing was owed the wire: " + socket.sentText);
 
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // admitted and transmitted
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       assertEquals(1, ws.retainedCancellationTombstones(), "an admitted request converts through its tombstone");
@@ -2720,20 +2938,23 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       socket.deferTexts = true;
       ws.onOpen(socket); // A's subscribe dispatched, held open by the fixture
       final var onSubCalls = new java.util.ArrayList<Subscription<software.sava.rpc.json.http.response.AccountInfo<byte[]>>>();
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, ACCOUNT_B, onSubCalls::add, _ -> {
-      }));
+          }
+      ));
       ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // B admitted, queued behind A's open send
       assertTrue(ws.accountUnsubscribe(ACCOUNT_B));
       assertEquals(1, ws.retainedCancellationTombstones());
 
       socket.deferredTexts.getFirst().complete(socket); // A drains; B's dispatch must recall
       assertTrue(socket.sentText.stream().noneMatch(m -> m.contains(ACCOUNT_B.toBase58())),
-          "the recalled frame must never reach the wire: " + socket.sentText);
+          "the recalled frame must never reach the wire: " + socket.sentText
+      );
       assertTrue(onSubCalls.isEmpty(), "onSub must not fire for a request that was never sent");
       assertEquals(0, ws.retainedCancellationTombstones(), "the recall consumes the tombstone");
     }
@@ -2755,22 +2976,29 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       ws.onOpen(socket);
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":2,"slot":3},"subscription":999}}"""), true);
+          {"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":2,"slot":3},"subscription":999}}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"rootNotification","params":{"result":42,"subscription":888}}"""), true);
+          {"jsonrpc":"2.0","method":"rootNotification","params":{"result":42,"subscription":888}}"""), true
+      );
       assertTrue(slots.isEmpty(), "an unconfirmed singleton correlates with nothing");
       assertTrue(roots.isEmpty());
       assertTrue(socket.sentText.stream().noneMatch(m -> m.contains("slotUnsubscribe") || m.contains("rootUnsubscribe")),
-          "the grant in flight must not be cancelled: " + socket.sentText);
+          "the grant in flight must not be cancelled: " + socket.sentText
+      );
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":129,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":129,"id":2}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":130,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":130,"id":3}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":2,"slot":3},"subscription":129}}"""), true);
+          {"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":2,"slot":3},"subscription":129}}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"rootNotification","params":{"result":42,"subscription":130}}"""), true);
+          {"jsonrpc":"2.0","method":"rootNotification","params":{"result":42,"subscription":130}}"""), true
+      );
       assertEquals(1, slots.size(), "the confirmed id is served");
       assertEquals(java.util.List.of(42L), roots);
     }
@@ -2782,19 +3010,25 @@ final class SolanaJsonRpcWebsocketReconnectTests {
   void genericRegistrationRejectsBuiltInRequestMethods() {
     try (final var ws = websocket(TIMINGS)) {
       assertThrows(IllegalArgumentException.class, () -> ws.subscribe(
-          "accountSubscribe", "fooUnsubscribe", "fooNotification", "k", "\"p\"",
-          JsonIterator::readLong, null, _ -> {
-          }));
+              "accountSubscribe", "fooUnsubscribe", "fooNotification", "k", "\"p\"",
+              JsonIterator::readLong, null, _ -> {
+              }
+          )
+      );
       assertThrows(IllegalArgumentException.class, () -> ws.subscribe(
-          "fooSubscribe", "accountUnsubscribe", "fooNotification", "k", "\"p\"",
-          JsonIterator::readLong, null, _ -> {
-          }));
+              "fooSubscribe", "accountUnsubscribe", "fooNotification", "k", "\"p\"",
+              JsonIterator::readLong, null, _ -> {
+              }
+          )
+      );
       // the notification direction: built-in routing owns the name, so a generic registration
       // under it would confirm and then never receive anything
       assertThrows(IllegalArgumentException.class, () -> ws.subscribe(
-          "fooSubscribe", "fooUnsubscribe", "accountNotification", "k", "\"p\"",
-          JsonIterator::readLong, null, _ -> {
-          }));
+              "fooSubscribe", "fooUnsubscribe", "accountNotification", "k", "\"p\"",
+              JsonIterator::readLong, null, _ -> {
+              }
+          )
+      );
     }
   }
 
@@ -2805,14 +3039,19 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     try (final var ws = websocket(TIMINGS)) {
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
           "k1", "\"p\"", JsonIterator::readLong, null, _ -> {
-          }));
+          }
+      ));
       assertThrows(IllegalArgumentException.class, () -> ws.subscribe(
-          "fooSubscribe", "fooUnsubscribeV2", "fooNotification", "k2", "\"p\"",
-          JsonIterator::readLong, null, _ -> {
-          }));
+              "fooSubscribe", "fooUnsubscribeV2", "fooNotification", "k2", "\"p\"",
+              JsonIterator::readLong, null, _ -> {
+              }
+          )
+      );
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
-          "k2", "\"p\"", JsonIterator::readLong, null, _ -> {
-          }), "the bound method still admits new keys");
+              "k2", "\"p\"", JsonIterator::readLong, null, _ -> {
+              }
+          ), "the bound method still admits new keys"
+      );
     }
   }
 
@@ -2831,12 +3070,14 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       });
       ws.exceptionSubscribe(seen::add);
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid Request: Invalid pubkey provided"},"id":2}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid Request: Invalid pubkey provided"},"id":2}"""), true
+      );
       assertEquals(1, buggyCalls.get(), "the buggy subscriber runs once, not again via the outer catch");
       assertEquals(1, seen.size(), "the throw must not starve later subscribers");
       assertEquals("Invalid Request: Invalid pubkey provided", seen.getFirst().getMessage());
@@ -2846,9 +3087,11 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, received::add));
       ws.checkCycle(0L);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":3}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true);
+          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true
+      );
       assertEquals(1, received.size(), "the connection survives a subscriber bug");
     }
   }
@@ -2869,13 +3112,16 @@ final class SolanaJsonRpcWebsocketReconnectTests {
           errors.add(ex);
           handlerSawLifecycleLock.set(
               ((SolanaJsonRpcWebsocket) websocket).lock.isHeldByCurrentThread());
-        })) {
+        }
+    )) {
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
           "K1", "\"p\"", JsonIterator::readLong, null, _ -> {
-          }));
+          }
+      ));
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
           "K2", "\"q\"", JsonIterator::readLong, null, _ -> {
-          }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       final var abortReported = new AtomicBoolean();
       final var abortNotice = new IOException("wrapping socket reported local abort");
@@ -2887,9 +3133,11 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       ws.onOpen(socket);
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":55,"id":2}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":3}"""), true); // different params, same id
+          {"jsonrpc":"2.0","result":55,"id":3}"""), true
+      ); // different params, same id
 
       assertLifecycleLockReleased(ws, "non-equivalent subscription-id collision");
       assertTrue(socket.aborted, "one id for two different requests is connection-fatal");
@@ -2914,11 +3162,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       final var received = new java.util.ArrayList<software.sava.rpc.json.http.response.AccountInfo<byte[]>>();
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // cancellation id 3 transmits, nothing ahead of it
       assertTrue(ws.accountSubscribe(ACCOUNT_A, received::add));
@@ -2926,16 +3176,20 @@ final class SolanaJsonRpcWebsocketReconnectTests {
 
       // the server killed 700 and re-granted the freed id to the successor...
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":4}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":4}"""), true
+      );
       // ...and only then does the cancellation's acknowledgement arrive
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":3}"""), true
+      );
 
       ws.onPong(socket, ByteBuffer.wrap(new byte[0]));
       assertEquals(1, socket.sentText.stream().filter(m -> m.contains("accountSubscribe") && m.contains("\"id\":4,")).count(),
-          "a grant that postdates the kill is healthy: no replay: " + socket.sentText);
+          "a grant that postdates the kill is healthy: no replay: " + socket.sentText
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true);
+          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true
+      );
       assertEquals(1, received.size(), "the healthy successor keeps its stream");
     }
   }
@@ -2953,11 +3207,13 @@ final class SolanaJsonRpcWebsocketReconnectTests {
           {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":999}}""";
       ws.onText(socket, CharBuffer.wrap(unknown), true); // mints the cancellation, id 2
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":42,"id":2}"""), true); // numeric answer: defective, but an answer
+          {"jsonrpc":"2.0","result":42,"id":2}"""), true
+      ); // numeric answer: defective, but an answer
 
       ws.onText(socket, CharBuffer.wrap(unknown), true);
       assertEquals(2, socket.sentText.stream().filter(m -> m.contains("accountUnsubscribe") && m.contains("[999]")).count(),
-          "the numeric answer must settle the gate, not wedge the id's cancellation: " + socket.sentText);
+          "the numeric answer must settle the gate, not wedge the id's cancellation: " + socket.sentText
+      );
     }
   }
 
@@ -2969,18 +3225,22 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket); // transmitted, id 2
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       assertEquals(1, ws.retainedCancellationTombstones());
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":2}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":2}"""), true
+      );
       assertEquals(0, ws.retainedCancellationTombstones(),
-          "a transient rejection of a cancelled request leaves nothing to compensate");
+          "a transient rejection of a cancelled request leaves nothing to compensate"
+      );
       assertEquals(0, ws.retainedOrdinalEntries(),
-          "the rejected cancelled registration's attempt ordinal dies with its tombstone");
+          "the rejected cancelled registration's attempt ordinal dies with its tombstone"
+      );
     }
   }
 
@@ -2994,21 +3254,26 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
 
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // U700 id 3
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // successor id 4 follows U700
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":4}"""), true); // successor now owns the shared id
+          {"jsonrpc":"2.0","result":700,"id":4}"""), true
+      ); // successor now owns the shared id
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":3}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":3}"""), true
+      );
 
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
       ws.checkCycle(0L);
@@ -3016,7 +3281,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
               .filter(m -> m.contains("accountUnsubscribe") && m.contains("[700]"))
               .count(),
           "the rejected cancellation is obsolete once its postdating same-id successor is live: "
-              + socket.sentText);
+              + socket.sentText
+      );
     }
   }
 
@@ -3029,21 +3295,25 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var maximal = new Timings(60_000L, 60_000L, 60_000L, 120_000L, Long.MAX_VALUE);
     try (final var ws = websocket(maximal, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       assertDoesNotThrow(() -> ws.checkCycle(0L)); // U700 id 3
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":3}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":3}"""), true
+      );
       assertDoesNotThrow(() -> ws.checkCycle(0L)); // the overflowed retry must still remain disabled
       assertEquals(1, socket.sentText.stream()
               .filter(m -> m.contains("accountUnsubscribe") && m.contains("[700]"))
               .count(),
-          "the maximal retry window must not overflow into an immediate retry: " + socket.sentText);
+          "the maximal retry window must not overflow into an immediate retry: " + socket.sentText
+      );
     }
   }
 
@@ -3058,32 +3328,40 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
           "predecessor", "\"p\"", JsonIterator::readLong, null, _ -> {
-          }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket); // predecessor request id 2 is on the wire
       assertTrue(ws.unsubscribe("fooNotification", "predecessor"));
 
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
           "first", "\"p\"", JsonIterator::readLong, null, _ -> {
-          }));
+          }
+      ));
       final var secondHandle = new AtomicReference<Subscription<Long>>();
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
           "second", "\"p\"", JsonIterator::readLong, secondHandle::set, _ -> {
-          }));
+          }
+      ));
       ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // successor requests 3 and 4 precede the compensation
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":2}"""), true); // mints U55, id 5
+          {"jsonrpc":"2.0","result":55,"id":2}"""), true
+      ); // mints U55, id 5
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":5}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":5}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":55,"id":3}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":4}"""), true);
+          {"jsonrpc":"2.0","result":55,"id":4}"""), true
+      );
 
       assertNotNull(secondHandle.get(), "the second successor request was transmitted");
       assertTrue(socket.aborted || secondHandle.get().subId() == null,
-          "U55 cancelled every coalesced grant ahead of it; the second must not install dead id 55");
+          "U55 cancelled every coalesced grant ahead of it; the second must not install dead id 55"
+      );
     }
   }
 
@@ -3096,21 +3374,26 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     final var errors = new java.util.ArrayList<Throwable>();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null,
-        (_, ex) -> errors.add(ex))) {
+        (_, ex) -> errors.add(ex)
+    )) {
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
           "owner", "\"p\"", JsonIterator::readLong, null, _ -> {
-          }));
+          }
+      ));
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
           "loser", "\"q\"", JsonIterator::readLong, null, _ -> {
-          }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":55,"id":2}"""), true
+      );
       assertTrue(ws.unsubscribe("fooNotification", "loser"));
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":55,"id":3}"""), true
+      );
 
       assertLifecycleLockReleased(ws, "tombstoned non-equivalent subscription-id collision");
       assertTrue(socket.aborted, "one id for non-equivalent requests remains fatal after the loser is cancelled");
@@ -3128,25 +3411,31 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket); // predecessor id 2
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // successor id 3
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true); // U700 id 4 follows successor attempt 1
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      ); // U700 id 4 follows successor attempt 1
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Subscription refused"},"id":3}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Subscription refused"},"id":3}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":4}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":4}"""), true
+      );
 
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1);
       ws.checkCycle(0L); // successor attempt 2 is after U700
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":3}"""), true
+      );
       ws.checkCycle(0L); // a live confirmation must not arm attempt 3
 
       final long successorSends = socket.sentText.stream()
@@ -3154,7 +3443,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
           .count();
       assertTrue(socket.aborted || successorSends == 2,
           "the post-cancellation retry grant must remain live or replace the connection; stale wire-order "
-              + "evidence must not replay it: " + socket.sentText);
+              + "evidence must not replay it: " + socket.sentText
+      );
     }
   }
 
@@ -3167,31 +3457,37 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
 
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       ws.checkCycle(0L); // U1 id 3
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // successor id 4 follows U1
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":4}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":4}"""), true
+      );
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       ws.checkCycle(0L); // U2 is owed but gated behind unanswered U1
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":3}"""), true
+      );
       ws.checkCycle(0L);
       final long cancellations = socket.sentText.stream()
           .filter(m -> m.contains("accountUnsubscribe") && m.contains("[700]"))
           .count();
       assertTrue(socket.aborted || cancellations == 2,
           "U1 preceded the successor, so its acknowledgement cannot discharge the successor's U2: "
-              + socket.sentText);
+              + socket.sentText
+      );
     }
   }
 
@@ -3209,14 +3505,16 @@ final class SolanaJsonRpcWebsocketReconnectTests {
           {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":999}}""";
       ws.onText(socket, CharBuffer.wrap(unknown), true); // U999 id 2
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":2}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":2}"""), true
+      );
 
       ws.onText(socket, CharBuffer.wrap(unknown), true); // same pacing instant
       final long cancellations = socket.sentText.stream()
           .filter(m -> m.contains("accountUnsubscribe") && m.contains("[999]"))
           .count();
       assertTrue(socket.aborted || cancellations == 1,
-          "continued notifications must not bypass the cancellation retry window: " + socket.sentText);
+          "continued notifications must not bypass the cancellation retry window: " + socket.sentText
+      );
     }
   }
 
@@ -3230,19 +3528,23 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket); // predecessor id 2
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A), "the predecessor is tombstoned");
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // successor id 3 precedes compensation U4
 
       socket.deferTexts = true;
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true); // U4 is now pending
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      ); // U4 is now pending
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":3}"""), true); // S3 owns 700 before U4 fails
+          {"jsonrpc":"2.0","result":700,"id":3}"""), true
+      ); // S3 owns 700 before U4 fails
       socket.deferTexts = false;
       socket.deferredTexts.getFirst().completeExceptionally(new java.io.IOException("U4 never left"));
 
@@ -3250,16 +3552,19 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       assertEquals(2, socket.sentText.stream()
               .filter(m -> m.contains("accountUnsubscribe") && m.contains("[700]"))
               .count(),
-          "the failed compensation remains owed: " + socket.sentText);
+          "the failed compensation remains owed: " + socket.sentText
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":5}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":5}"""), true
+      );
       ws.checkCycle(0L);
 
       final long subscribes = socket.sentText.stream()
           .filter(m -> m.contains("accountSubscribe"))
           .count();
       assertTrue(socket.aborted || subscribes == 3,
-          "U5 followed and cancelled S3, so its acknowledgement must replay S3: " + socket.sentText);
+          "U5 followed and cancelled S3, so its acknowledgement must replay S3: " + socket.sentText
+      );
     }
   }
 
@@ -3271,15 +3576,20 @@ final class SolanaJsonRpcWebsocketReconnectTests {
   void everyGateReleaseWakesTheQueuedLaterCancellation() {
     assertAll(
         () -> assertQueuedCancellationWakes("true acknowledgement", """
-            {"jsonrpc":"2.0","result":true,"id":3}"""),
+            {"jsonrpc":"2.0","result":true,"id":3}"""
+        ),
         () -> assertQueuedCancellationWakes("false acknowledgement", """
-            {"jsonrpc":"2.0","result":false,"id":3}"""),
+            {"jsonrpc":"2.0","result":false,"id":3}"""
+        ),
         () -> assertQueuedCancellationWakes("request-defect rejection", """
-            {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid subscription id."},"id":3}"""),
+            {"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid subscription id."},"id":3}"""
+        ),
         () -> assertQueuedCancellationWakes("transient rejection", """
-            {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":3}"""),
+            {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":3}"""
+        ),
         () -> assertQueuedCancellationWakes("numeric malformed acknowledgement", """
-            {"jsonrpc":"2.0","result":999,"id":3}"""),
+            {"jsonrpc":"2.0","result":999,"id":3}"""
+        ),
         SolanaJsonRpcWebsocketReconnectTests::assertFailedCancellationWakesItsRetry
     );
   }
@@ -3289,21 +3599,26 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     final var maximalCheck = new Timings(60_000L, 60_000L, Long.MAX_VALUE, 120_000L, 60_000L);
     try (final var ws = websocket(maximalCheck, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH,
-        clock, null, null)) {
+        clock, null, null
+    )) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
 
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       ws.checkCycle(0L); // U1 id 3
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // successor id 4 follows U1
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":4}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":4}"""), true
+      );
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       ws.checkCycle(0L); // U2 stays queued behind U1; its enqueue signal is now consumed
 
@@ -3321,12 +3636,14 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       }
 
       assertTrue(socket.aborted || woke,
-          outcome + " released the gate without waking its queued successor or replacing the connection");
+          outcome + " released the gate without waking its queued successor or replacing the connection"
+      );
       if (!socket.aborted) {
         assertEquals(2, socket.sentText.stream()
                 .filter(m -> m.contains("accountUnsubscribe") && m.contains("[700]"))
                 .count(),
-            outcome + " must flush U2 as soon as it releases U1: " + socket.sentText);
+            outcome + " must flush U2 as soon as it releases U1: " + socket.sentText
+        );
       }
     }
   }
@@ -3335,13 +3652,16 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     final var maximalCheck = new Timings(60_000L, 60_000L, Long.MAX_VALUE, 120_000L, 60_000L);
     try (final var ws = websocket(maximalCheck, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH,
-        clock, null, null)) {
+        clock, null, null
+    )) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
 
       socket.deferTexts = true;
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
@@ -3361,12 +3681,14 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       }
 
       assertTrue(socket.aborted || woke,
-          "send failure released the gate and requeued U1 without waking its retry or replacing the connection");
+          "send failure released the gate and requeued U1 without waking its retry or replacing the connection"
+      );
       if (!socket.aborted) {
         assertEquals(2, socket.sentText.stream()
                 .filter(m -> m.contains("accountUnsubscribe") && m.contains("[700]"))
                 .count(),
-            "the failed cancellation must retry as soon as its failed send releases the gate: " + socket.sentText);
+            "the failed cancellation must retry as soon as its failed send releases the gate: " + socket.sentText
+        );
       }
     }
   }
@@ -3380,33 +3702,40 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
 
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       ws.checkCycle(0L); // U1 id 3
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // successor id 4 follows U1
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":4}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":4}"""), true
+      );
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       ws.checkCycle(0L); // U2 is queued behind the gate
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true);
+          {"jsonrpc":"2.0","method":"accountNotification","params":{"result":{"context":{"slot":3},"value":{"lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111","executable":false,"rentEpoch":0,"space":0}},"subscription":700}}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":3}"""), true
+      );
       ws.checkCycle(0L);
 
       final long cancellations = socket.sentText.stream()
           .filter(m -> m.contains("accountUnsubscribe") && m.contains("[700]"))
           .count();
       assertTrue(socket.aborted || cancellations == 2,
-          "the unknown notification must not spend U2 against U1's occupied gate: " + socket.sentText);
+          "the unknown notification must not spend U2 against U1's occupied gate: " + socket.sentText
+      );
     }
   }
 
@@ -3419,30 +3748,36 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":700,"id":2}"""), true
+      );
 
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A));
       ws.checkCycle(0L); // predecessor U1 id 3
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // successor S4 follows U1
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A), "the unanswered successor is tombstoned");
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":4}"""), true); // discovers U2 while U1 owns the gate
+          {"jsonrpc":"2.0","result":700,"id":4}"""), true
+      ); // discovers U2 while U1 owns the gate
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":3}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":3}"""), true
+      );
       ws.checkCycle(0L);
 
       final long cancellations = socket.sentText.stream()
           .filter(m -> m.contains("accountUnsubscribe") && m.contains("[700]"))
           .count();
       assertTrue(socket.aborted || cancellations == 2,
-          "U1 preceded S4, so the tombstone confirmation must preserve a later U2: " + socket.sentText);
+          "U1 preceded S4, so the tombstone confirmation must preserve a later U2: " + socket.sentText
+      );
     }
   }
 
@@ -3455,28 +3790,35 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     final var errors = new java.util.ArrayList<Throwable>();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH,
-        clock, null, (_, ex) -> errors.add(ex))) {
+        clock, null, (_, ex) -> errors.add(ex)
+    )) {
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
           "predecessor", "\"p\"", JsonIterator::readLong, null, _ -> {
-          }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":55,"id":2}"""), true
+      );
 
       assertTrue(ws.unsubscribe("fooNotification", "predecessor"));
       ws.checkCycle(0L); // U1 id 3
       assertTrue(ws.subscribe("fooSubscribe", "fooUnsubscribe", "fooNotification",
           "successor", "\"q\"", JsonIterator::readLong, null, _ -> {
-          }));
+          }
+      ));
       ws.checkCycle(0L); // non-equivalent S4 follows U1
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":55,"id":4}"""), true);
+          {"jsonrpc":"2.0","result":55,"id":4}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":3}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":3}"""), true
+      );
 
       assertTrue(socket.aborted,
-          "failed U1 leaves the non-equivalent predecessor and successor sharing id 55");
+          "failed U1 leaves the non-equivalent predecessor and successor sharing id 55"
+      );
       assertEquals(1, errors.size());
       assertInstanceOf(IllegalStateException.class, errors.getFirst());
     }
@@ -3491,28 +3833,35 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket); // predecessor request 2
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A), "the predecessor is tombstoned");
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // pre-kill successor request 3
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":800,"id":2}"""), true); // compensation request 4 follows request 3
+          {"jsonrpc":"2.0","result":800,"id":2}"""), true
+      ); // compensation request 4 follows request 3
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":4}"""), true); // records kill 800 against request 3
+          {"jsonrpc":"2.0","result":true,"id":4}"""), true
+      ); // records kill 800 against request 3
 
       assertTrue(ws.accountSubscribe(ACCOUNT_B, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // unrelated request 5 postdates the kill and remains pending
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":801,"id":3}"""), true); // the sole pre-kill request resolves elsewhere
+          {"jsonrpc":"2.0","result":801,"id":3}"""), true
+      ); // the sole pre-kill request resolves elsewhere
       ws.checkCycle(0L);
 
       assertEquals(2, ws.retainedOrdinalEntries(),
-          "only the live request 3 and pending post-kill request 5 retain ordinals; kill 800 is obsolete");
+          "only the live request 3 and pending post-kill request 5 retain ordinals; kill 800 is obsolete"
+      );
     }
   }
 
@@ -3527,24 +3876,30 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var noRetry = new Timings(60_000L, 60_000L, 60_000L, 120_000L, Long.MAX_VALUE);
     try (final var ws = websocket(noRetry, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket); // predecessor request 2
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A), "the predecessor is tombstoned");
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // successor request 3 predates the compensation
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":800,"id":2}"""), true); // compensation request 4
+          {"jsonrpc":"2.0","result":800,"id":2}"""), true
+      ); // compensation request 4
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":4}"""), true); // records kill 800 against request 3
+          {"jsonrpc":"2.0","result":true,"id":4}"""), true
+      ); // records kill 800 against request 3
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Subscription refused. Node subscription limit reached"},"id":3}"""), true);
+          {"jsonrpc":"2.0","error":{"code":-32603,"message":"Subscription refused. Node subscription limit reached"},"id":3}"""), true
+      );
       ws.checkCycle(0L);
 
       assertEquals(0, ws.retainedOrdinalEntries(),
-          "the answered attempt and the kill it can no longer satisfy must both be released");
+          "the answered attempt and the kill it can no longer satisfy must both be released"
+      );
     }
   }
 
@@ -3558,25 +3913,30 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var noRetry = new Timings(60_000L, 60_000L, 60_000L, 120_000L, Long.MAX_VALUE);
     try (final var ws = websocket(noRetry, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null, null)) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket); // predecessor request 2 reaches the wire
       assertTrue(ws.accountUnsubscribe(ACCOUNT_A), "the predecessor is tombstoned");
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
 
       socket.failText = new java.io.IOException("successor request 3 never left");
       ws.checkCycle(0L);
       socket.failText = null;
 
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":800,"id":2}"""), true); // compensation request 4
+          {"jsonrpc":"2.0","result":800,"id":2}"""), true
+      ); // compensation request 4
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":4}"""), true);
+          {"jsonrpc":"2.0","result":true,"id":4}"""), true
+      );
       ws.checkCycle(0L);
 
       assertEquals(0, ws.retainedOrdinalEntries(),
-          "the unsent attempt cannot justify either its ordinal or a kill against id 800");
+          "the unsent attempt cannot justify either its ordinal or a kill against id 800"
+      );
     }
   }
 
@@ -3595,45 +3955,56 @@ final class SolanaJsonRpcWebsocketReconnectTests {
       // a completed signature releases its ordinal with its registration
       final var sig = "2EBVM6cB8vAAD93Ktr6Vd8p67XPbQzCJX47MpReuiCXJAtcjaxpvWpcg9Ege1Nr5Tk3a2GFrByT7WPBjdsTycY9b";
       assertTrue(ws.signatureSubscribe(sig, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // request id 2
       assertEquals(1, ws.retainedOrdinalEntries());
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":900,"id":2}"""), true);
+          {"jsonrpc":"2.0","result":900,"id":2}"""), true
+      );
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","method":"signatureNotification","params":{"result":{"context":{"slot":3},"value":{"err":null}},"subscription":900}}"""), true);
+          {"jsonrpc":"2.0","method":"signatureNotification","params":{"result":{"context":{"slot":3},"value":{"err":null}},"subscription":900}}"""), true
+      );
       assertEquals(0, ws.retainedOrdinalEntries(), "the terminal signature releases its ordinal");
 
       // a recalled queued send releases its ordinal with its tombstone
       socket.deferTexts = true;
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // id 3 dispatched, held open by the fixture
       assertTrue(ws.accountSubscribe(ACCOUNT_B, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // id 4 queued behind the open send
       assertTrue(ws.accountUnsubscribe(ACCOUNT_B));
       socket.deferredTexts.getFirst().complete(socket);
       socket.deferTexts = false;
       assertEquals(1, ws.retainedOrdinalEntries(), "the recall releases its ordinal; the pending subscribe keeps its");
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":700,"id":3}"""), true); // A live at 700: its ordinal is retained while mapped
+          {"jsonrpc":"2.0","result":700,"id":3}"""), true
+      ); // A live at 700: its ordinal is retained while mapped
 
       // a kill whose ahead request resolves to a DIFFERENT id is swept once nothing pends
       assertTrue(ws.accountSubscribe(ACCOUNT_B, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // id 5 transmitted
       assertTrue(ws.accountUnsubscribe(ACCOUNT_B), "the unanswered request is tombstoned");
       assertTrue(ws.accountSubscribe(ACCOUNT_B, _ -> {
-      }));
+          }
+      ));
       ws.checkCycle(0L); // successor id 6 transmitted
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":800,"id":5}"""), true); // tombstone converts: compensation id 7 follows id 6
+          {"jsonrpc":"2.0","result":800,"id":5}"""), true
+      ); // tombstone converts: compensation id 7 follows id 6
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":true,"id":7}"""), true); // kill recorded: id 6 was ahead and pends
+          {"jsonrpc":"2.0","result":true,"id":7}"""), true
+      ); // kill recorded: id 6 was ahead and pends
       assertEquals(3, ws.retainedOrdinalEntries(), "A's and the successor's ordinals plus the recorded kill");
       ws.onText(socket, CharBuffer.wrap("""
-          {"jsonrpc":"2.0","result":801,"id":6}"""), true); // the ahead request resolves to a DIFFERENT id
+          {"jsonrpc":"2.0","result":801,"id":6}"""), true
+      ); // the ahead request resolves to a DIFFERENT id
       ws.checkCycle(0L); // the sweep runs with nothing pending
       assertEquals(2, ws.retainedOrdinalEntries(), "only the two live ordinals remain: the kill is swept");
     }
@@ -3648,9 +4019,11 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     final var errors = new java.util.ArrayList<Throwable>();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null,
-        (_, ex) -> errors.add(ex))) {
+        (_, ex) -> errors.add(ex)
+    )) {
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket); // transmission stamps the answer clock
 
@@ -3674,10 +4047,12 @@ final class SolanaJsonRpcWebsocketReconnectTests {
     final var clock = new TestClock();
     final var errors = new java.util.ArrayList<Throwable>();
     try (final var ws = websocket(TIMINGS, SolanaRpcWebsocketBuilder.DEFAULT_MAX_MESSAGE_LENGTH, clock, null,
-        (_, ex) -> errors.add(ex))) {
+        (_, ex) -> errors.add(ex)
+    )) {
       clock.advanceMillis(5_000); // the transmission stamp is now far from zero
       assertTrue(ws.accountSubscribe(ACCOUNT_A, _ -> {
-      }));
+          }
+      ));
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
 
@@ -3688,7 +4063,8 @@ final class SolanaJsonRpcWebsocketReconnectTests {
 
       assertEquals(1, errors.size());
       assertTrue(errors.getFirst().getMessage().contains(overdue + "ms"),
-          () -> "the message must report the request's age: " + errors.getFirst().getMessage());
+          () -> "the message must report the request's age: " + errors.getFirst().getMessage()
+      );
     }
   }
 }

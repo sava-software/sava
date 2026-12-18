@@ -33,10 +33,11 @@ final class EpochCreditsTests {
   void migrationMarkerParsesAsUnsignedMaximum() {
     final var history = parse("[[7,123,100],[" + U64_MAX + "," + U64_MAX + "," + U64_MAX + "],[8,125,123]]");
     assertEquals(List.of(
-        new EpochCredits(7, 123, 100),
-        new EpochCredits(-1L, -1L, -1L),
-        new EpochCredits(8, 125, 123)
-    ), history);
+            new EpochCredits(7, 123, 100),
+            new EpochCredits(-1L, -1L, -1L),
+            new EpochCredits(8, 125, 123)
+        ), history
+    );
     assertEquals(U64_MAX, Long.toUnsignedString(history.get(1).credits()));
   }
 
@@ -55,7 +56,8 @@ final class EpochCreditsTests {
   void signedValuesStillParseAsBefore() {
     assertEquals(List.of(new EpochCredits(-1, -5, 0)), parse("[[-1,-5,0]]"));
     assertEquals(List.of(new EpochCredits(Long.MIN_VALUE, Long.MAX_VALUE, 0)),
-        parse("[[-9223372036854775808,9223372036854775807,0]]"));
+        parse("[[-9223372036854775808,9223372036854775807,0]]")
+    );
     assertEquals(List.of(new EpochCredits(0, 0, 0)), parse("[[-0,0,0]]"));
   }
 

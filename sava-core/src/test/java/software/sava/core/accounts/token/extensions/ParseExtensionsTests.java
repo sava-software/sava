@@ -30,7 +30,8 @@ final class ParseExtensionsTests {
     }
   }
 
-  private static <T extends TokenExtension> T assertExtension(final Set<TokenExtension> extensions, final Class<T> type) {
+  private static <T extends TokenExtension> T assertExtension(final Set<TokenExtension> extensions,
+                                                              final Class<T> type) {
     for (final var extension : extensions) {
       if (type.isInstance(extension)) {
         return type.cast(extension);

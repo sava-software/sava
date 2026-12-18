@@ -37,7 +37,8 @@ final class LauncherHarness {
 
   private static final Path BASH = Path.of("/bin/bash");
   private static final Set<String> DROPPED_ENVIRONMENT = Set.of(PASSWORD_ENV, "BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS",
-      "JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS");
+      "JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS"
+  );
   /// One NUL-delimited record per call: the program, a set-marker and value for the password
   /// and each JVM variable (unset and empty differ), then the argument count and arguments.
   private static final String STUB = """
@@ -146,7 +147,8 @@ final class LauncherHarness {
     return launch(wrapper, key, Map.of(), null, false, options);
   }
 
-  Result invoke(final Map<String, String> environment, final String... options) throws IOException, InterruptedException {
+  Result invoke(final Map<String, String> environment,
+                final String... options) throws IOException, InterruptedException {
     return launch(wrapper, key, environment, null, false, options);
   }
 
@@ -154,12 +156,15 @@ final class LauncherHarness {
     return launch(wrapper, keyFile, Map.of(), null, false, options);
   }
 
-  Result invoke(final Path keyFile, final Map<String, String> environment, final String... options) throws IOException, InterruptedException {
+  Result invoke(final Path keyFile,
+                final Map<String, String> environment,
+                final String... options) throws IOException, InterruptedException {
     return launch(wrapper, keyFile, environment, null, false, options);
   }
 
   /// Starts the launcher with `bash -x`, which it must switch off before touching a secret.
-  Result invokeTracing(final Map<String, String> environment, final String... options) throws IOException, InterruptedException {
+  Result invokeTracing(final Map<String, String> environment,
+                       final String... options) throws IOException, InterruptedException {
     return launch(wrapper, key, environment, null, true, options);
   }
 
@@ -168,7 +173,9 @@ final class LauncherHarness {
   }
 
   /// Runs with the selected streams on a pseudo-terminal; stderr stays a captured pipe.
-  Result invokeInTerminal(final Terminal terminal, final Map<String, String> environment, final String... options) throws IOException, InterruptedException {
+  Result invokeInTerminal(final Terminal terminal,
+                          final Map<String, String> environment,
+                          final String... options) throws IOException, InterruptedException {
     return launch(wrapper, key, environment, terminal, false, options);
   }
 
@@ -195,13 +202,15 @@ final class LauncherHarness {
   }
 
   /// `genKeys.sh` from its own stubbed repository, generating PBKDF2 keys into `keys`.
-  Result invokeGenerator(final Map<String, String> environment, final String... options) throws IOException, InterruptedException {
+  Result invokeGenerator(final Map<String, String> environment,
+                         final String... options) throws IOException, InterruptedException {
     return launchGenerator(false, environment, options);
   }
 
   /// [#invokeGenerator] started with `bash -x`, which the launcher must switch off before it
   /// touches a password.
-  Result invokeGeneratorTracing(final Map<String, String> environment, final String... options) throws IOException, InterruptedException {
+  Result invokeGeneratorTracing(final Map<String, String> environment,
+                                final String... options) throws IOException, InterruptedException {
     return launchGenerator(true, environment, options);
   }
 
@@ -265,7 +274,8 @@ final class LauncherHarness {
       }
       final int count = Integer.parseInt(fields.get(index++));
       calls.add(new Call(program, List.copyOf(fields.subList(index, index + count)), password,
-          Collections.unmodifiableMap(jvmEnvironment)));
+          Collections.unmodifiableMap(jvmEnvironment)
+      ));
       index += count;
     }
     return calls;

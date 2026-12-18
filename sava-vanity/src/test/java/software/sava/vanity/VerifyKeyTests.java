@@ -71,7 +71,8 @@ final class VerifyKeyTests {
          final var stderr = new PrintStream(err, true, StandardCharsets.UTF_8)) {
       // the host under test is always UTF-8 here, whatever the JVM running the tests reports
       status = VerifyKey.run(args, passwordSource, new TestRandom(), stdout, stderr,
-          checks == null ? VerifyKey.checks("UTF-8") : checks);
+          checks == null ? VerifyKey.checks("UTF-8") : checks
+      );
     }
     return new Result(status, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
   }
@@ -91,7 +92,8 @@ final class VerifyKeyTests {
     final var signer = Signer.createFromKeyPair(keyPair);
     assertEquals(ADDRESS, signer.publicKey().toBase58());
     final var envelope = PBKDFEncryption.encrypt(password, new TestRandom(),
-        seedOnly ? seed : keyPair, kdf, signer.publicKey().toByteArray());
+        seedOnly ? seed : keyPair, kdf, signer.publicKey().toByteArray()
+    );
     return Files.writeString(dir.resolve("saved key.properties"), envelope.toPropertiesString(signer.publicKey()));
   }
 
@@ -192,14 +194,16 @@ final class VerifyKeyTests {
   void malformedPropertiesFailWithoutLeakingInput(@TempDir final Path dir) throws Exception {
     final var file = Files.writeString(dir.resolve("malformed.properties"), "secret=" + PASSWORD + "\\uZZZZ");
     assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> fail("malformed file must not request a password")),
-        1, "FAIL: Could not read the encrypted properties key file.");
+        1, "FAIL: Could not read the encrypted properties key file."
+    );
   }
 
   @Test
   void plaintextPropertiesAreNotTreatedAsEncrypted(@TempDir final Path dir) throws Exception {
     final var file = Files.writeString(dir.resolve("plain.properties"), "pubKey=" + ADDRESS
         + "\nencoding=base64PrivateKey\nsecret="
-        + Base64.getEncoder().encodeToString(HexFormat.of().parseHex(SEED_HEX)));
+        + Base64.getEncoder().encodeToString(HexFormat.of().parseHex(SEED_HEX))
+    );
     assertFailure(run(file, ADDRESS, PASSWORD.toCharArray()), 1, "FAIL: Could not decrypt and validate the saved key. Check the password and encrypted properties file.");
   }
 
@@ -209,8 +213,10 @@ final class VerifyKeyTests {
     assertFailure(run(file, ADDRESS, null), 1, "FAIL: An encryption password is required.");
     assertFailure(run(file, ADDRESS, new char[0]), 1, "FAIL: An encryption password is required.");
     assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> {
-      throw new IllegalStateException("no console");
-    }), 1, "FAIL: Use an interactive terminal or set SAVA_VANITY_ENCRYPT_PASSWORD (wrapper: --passwordEnv=ENV_VAR_NAME).");
+              throw new IllegalStateException("no console");
+            }
+        ), 1, "FAIL: Use an interactive terminal or set SAVA_VANITY_ENCRYPT_PASSWORD (wrapper: --passwordEnv=ENV_VAR_NAME)."
+    );
   }
 
   /// The host locale is refused before the arguments, the file and the password, the scripts'
@@ -220,10 +226,12 @@ final class VerifyKeyTests {
   void aHostLocaleThatCannotCarryThePasswordIsRefusedBeforeAnythingElse(@TempDir final Path dir) {
     final var missing = new String[]{dir.resolve("missing.properties").toString(), ADDRESS};
     final var gbk = new VerifyKey.Checks(Signer::fromProperties, (_, _, _) -> fail("must not verify"),
-        (_, _, _) -> fail("must not verify"), 512L << 20, "GBK");
+        (_, _, _) -> fail("must not verify"), 512L << 20, "GBK"
+    );
     assertFailure(run(missing, () -> fail("must not read a password"), gbk), 2, HostEncoding.refusal("GBK"));
     final var utf8 = new VerifyKey.Checks(Signer::fromProperties, (_, _, _) -> fail("must not verify"),
-        (_, _, _) -> fail("must not verify"), 512L << 20, "utf8");
+        (_, _, _) -> fail("must not verify"), 512L << 20, "utf8"
+    );
     assertFailure(run(missing, () -> fail("must not read a password"), utf8), 1, "FAIL: The key file must exist and be a regular file.");
   }
 
@@ -241,7 +249,8 @@ final class VerifyKeyTests {
   void legacyMappingReplacesBytesNotCharacters() {
     final var original = "AéB€C🔑D".toCharArray();
     assertArrayEquals("A\uFFFD\uFFFDB\uFFFD\uFFFD\uFFFDC\uFFFD\uFFFD\uFFFD\uFFFDD".toCharArray(),
-        VerifyKey.legacyDockerPassword(original));
+        VerifyKey.legacyDockerPassword(original)
+    );
     assertArrayEquals("AéB€C🔑D".toCharArray(), original, "helper borrows; run owns clearing");
     assertArrayEquals("ascii".toCharArray(), VerifyKey.legacyDockerPassword("ascii".toCharArray()));
     assertArrayEquals("\uFFFD\uFFFD\uFFFD".toCharArray(), VerifyKey.legacyDockerPassword("\uFFFD".toCharArray()));
@@ -258,14 +267,16 @@ final class VerifyKeyTests {
       final var legacy = fixture(dir, kdf, false, historical.toCharArray());
       final var before = Files.readAllBytes(legacy);
       assertFailure(run(legacy, ADDRESS, original.toCharArray()), 1,
-          "FAIL: Could not decrypt and validate the saved key. Check the password and encrypted properties file.");
+          "FAIL: Could not decrypt and validate the saved key. Check the password and encrypted properties file."
+      );
       final var entered = original.toCharArray();
       final var converted = new AtomicReference<char[]>();
       final var checks = utf8Checks((props, password) -> {
-        converted.set(password);
-        assertArrayEquals(historical.toCharArray(), password);
-        return Signer.fromProperties(props, password);
-      }, (key, message, signature) -> key.verifySignature(message, signature), VerifyKey::verifyWithJdk, 512L << 20);
+            converted.set(password);
+            assertArrayEquals(historical.toCharArray(), password);
+            return Signer.fromProperties(props, password);
+          }, (key, message, signature) -> key.verifySignature(message, signature), VerifyKey::verifyWithJdk, 512L << 20
+      );
       final var recovered = run(new String[]{legacy.toString(), ADDRESS, "--legacy-docker-password"}, () -> entered, checks);
       assertEquals(0, recovered.status(), recovered.err());
       assertTrue(recovered.out().contains("Legacy Docker password decoding was used explicitly."));
@@ -274,11 +285,14 @@ final class VerifyKeyTests {
       assertArrayEquals(before, Files.readAllBytes(legacy));
       assertEquals(0, run(legacy, ADDRESS, historical.toCharArray()).status(), "literal replacement characters remain valid");
       assertFailure(run(new String[]{legacy.toString(), "11111111111111111111111111111111", "--legacy-docker-password"},
-          () -> original.toCharArray()), 1, "FAIL: The saved key does not match the expected public address.");
+              () -> original.toCharArray()
+          ), 1, "FAIL: The saved key does not match the expected public address."
+      );
       final var normal = fixture(dir, kdf, false, original.toCharArray());
       assertEquals(0, run(normal, ADDRESS, original.toCharArray()).status());
       assertFailure(run(new String[]{normal.toString(), ADDRESS, "--legacy-docker-password"}, () -> original.toCharArray()),
-          1, "FAIL: Could not decrypt and validate the saved key. Check the password and encrypted properties file.");
+          1, "FAIL: Could not decrypt and validate the saved key. Check the password and encrypted properties file."
+      );
     }
   }
 
@@ -289,14 +303,16 @@ final class VerifyKeyTests {
       final var bcCalls = new AtomicInteger();
       final var jdkCalls = new AtomicInteger();
       final var checks = utf8Checks(Signer::fromProperties, (key, msg, sig) -> {
-        bcCalls.incrementAndGet();
-        return !rejectBc;
-      }, (key, msg, sig) -> {
-        jdkCalls.incrementAndGet();
-        return rejectBc;
-      }, 512L << 20);
+            bcCalls.incrementAndGet();
+            return !rejectBc;
+          }, (key, msg, sig) -> {
+            jdkCalls.incrementAndGet();
+            return rejectBc;
+          }, 512L << 20
+      );
       assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> PASSWORD.toCharArray(), checks), 1,
-          "FAIL: The saved key's signature did not pass both Ed25519 verifiers.");
+          "FAIL: The saved key's signature did not pass both Ed25519 verifiers."
+      );
       assertEquals(1, bcCalls.get());
       assertEquals(rejectBc ? 0 : 1, jdkCalls.get());
     }
@@ -310,7 +326,8 @@ final class VerifyKeyTests {
       final VerifyKey.SignatureVerifier jdk = faultyBc ? VerifyKey::verifyWithJdk : (_, _, _) -> true;
       final var checks = utf8Checks(Signer::fromProperties, bc, jdk, 512L << 20);
       assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> PASSWORD.toCharArray(), checks), 1,
-          "FAIL: An Ed25519 verifier accepted the signature for a changed message.");
+          "FAIL: An Ed25519 verifier accepted the signature for a changed message."
+      );
     }
   }
 
@@ -319,25 +336,31 @@ final class VerifyKeyTests {
     final var file = fixture(dir);
     final var wrong = Signer.createFromPrivateKey(new byte[32]);
     final var checks = utf8Checks((props, password) -> {
-      final var genuine = Signer.fromProperties(props, password);
-      // Deliberately mismatched factory overload: the declared identity matches but signing cannot.
-      return Signer.createFromKeyPair(genuine.publicKey(), wrong.privateKey());
-    }, (key, message, signature) -> key.verifySignature(message, signature), VerifyKey::verifyWithJdk, 512L << 20);
+          final var genuine = Signer.fromProperties(props, password);
+          // Deliberately mismatched factory overload: the declared identity matches but signing cannot.
+          return Signer.createFromKeyPair(genuine.publicKey(), wrong.privateKey());
+        }, (key, message, signature) -> key.verifySignature(message, signature), VerifyKey::verifyWithJdk, 512L << 20
+    );
     assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> PASSWORD.toCharArray(), checks), 1,
-        "FAIL: The saved key's signature did not pass both Ed25519 verifiers.");
+        "FAIL: The saved key's signature did not pass both Ed25519 verifiers."
+    );
   }
 
   @Test
   void derivationMemoryBudgetIsCheckedBeforePasswordOrAllocation(@TempDir final Path dir) throws Exception {
     final var file = Files.writeString(dir.resolve("large.properties"),
-        "kdf= Argon2id \nmemoryKB=524288\nparallelism=1\niterations=1\n");
+        "kdf= Argon2id \nmemoryKB=524288\nparallelism=1\niterations=1\n"
+    );
     final var checks = utf8Checks((_, _) -> fail("must not allocate"),
-        (_, _, _) -> fail("must not verify"), (_, _, _) -> fail("must not verify"), 512L << 20);
+        (_, _, _) -> fail("must not verify"), (_, _, _) -> fail("must not verify"), 512L << 20
+    );
     assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> fail("preflight before prompt"), checks), 1,
-        "FAIL: Insufficient heap for key derivation. Increase --maxHeap (or Java -Xmx) for this file's KDF settings.");
+        "FAIL: Insufficient heap for key derivation. Increase --maxHeap (or Java -Xmx) for this file's KDF settings."
+    );
     Files.writeString(file, "kdf=argon2id\nmemoryKB=2147483647\nparallelism=1\niterations=1\n");
     assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> fail("invalid parameters before prompt"), checks), 1,
-        "FAIL: Invalid Argon2id parameters in the encrypted properties file.");
+        "FAIL: Invalid Argon2id parameters in the encrypted properties file."
+    );
   }
 
   /// The signer the RFC 8032 secret makes, without a key file or a derivation.
@@ -376,7 +399,8 @@ final class VerifyKeyTests {
     final var result = run(new String[]{stubKeyFile(dir).toString(), ADDRESS}, () -> PASSWORD.toCharArray(), checks);
     assertEquals(0, result.status(), result.toString());
     assertEquals("PASS: Decrypted the saved key and verified signing for " + ADDRESS + System.lineSeparator()
-        + "Verified with Bouncy Castle and JDK SunEC; both rejected a changed message." + System.lineSeparator(), result.out());
+        + "Verified with Bouncy Castle and JDK SunEC; both rejected a changed message." + System.lineSeparator(), result.out()
+    );
     assertEquals("", result.err());
   }
 
@@ -456,16 +480,19 @@ final class VerifyKeyTests {
     };
     final var checks = utf8Checks((_, _) -> truncating, acceptsOnlyTheFirstMessage(), acceptsOnlyTheFirstMessage(), 512L << 20);
     assertFailure(run(new String[]{stubKeyFile(dir).toString(), ADDRESS}, () -> PASSWORD.toCharArray(), checks), 1,
-        "FAIL: The saved key's signature did not pass both Ed25519 verifiers.");
+        "FAIL: The saved key's signature did not pass both Ed25519 verifiers."
+    );
   }
 
   @Test
   void aVerifierErrorFailsTheSigningCheck(@TempDir final Path dir) throws Exception {
     final var checks = utf8Checks((_, _) -> seedSigner(), (_, _, _) -> {
-      throw new GeneralSecurityException("must not print exception detail");
-    }, VerifyKey::verifyWithJdk, 512L << 20);
+          throw new GeneralSecurityException("must not print exception detail");
+        }, VerifyKey::verifyWithJdk, 512L << 20
+    );
     assertFailure(run(new String[]{stubKeyFile(dir).toString(), ADDRESS}, () -> PASSWORD.toCharArray(), checks), 1,
-        "FAIL: Could not complete the offline signing check.");
+        "FAIL: Could not complete the offline signing check."
+    );
   }
 
   /// genKeys.sh gives a one-thread Argon2id run a heap of memoryKB plus a 128 MiB buffer; the
@@ -473,7 +500,8 @@ final class VerifyKeyTests {
   @Test
   void aHeapThatExactlyFitsTheGeneratorsBudgetPassesThePreflight(@TempDir final Path dir) throws Exception {
     final var file = Files.writeString(dir.resolve("argon2id.properties"),
-        "kdf=argon2id\nmemoryKB=19456\nparallelism=1\niterations=1\n");
+        "kdf=argon2id\nmemoryKB=19456\nparallelism=1\niterations=1\n"
+    );
     final long budget = 19456L * 1024 + 128L * 1024 * 1024;
     final var loaded = new AtomicInteger();
     final BiFunction<Properties, char[], Signer> loader = (_, _) -> {
@@ -482,11 +510,13 @@ final class VerifyKeyTests {
     };
     final var fits = utf8Checks(loader, (_, _, _) -> fail("must not verify"), (_, _, _) -> fail("must not verify"), budget);
     assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> PASSWORD.toCharArray(), fits), 1,
-        "FAIL: Could not decrypt and validate the saved key. Check the password and encrypted properties file.");
+        "FAIL: Could not decrypt and validate the saved key. Check the password and encrypted properties file."
+    );
     assertEquals(1, loaded.get());
     final var tooSmall = utf8Checks(loader, (_, _, _) -> fail("must not verify"), (_, _, _) -> fail("must not verify"), budget - 1);
     assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> fail("preflight before prompt"), tooSmall), 1,
-        "FAIL: Insufficient heap for key derivation. Increase --maxHeap (or Java -Xmx) for this file's KDF settings.");
+        "FAIL: Insufficient heap for key derivation. Increase --maxHeap (or Java -Xmx) for this file's KDF settings."
+    );
     assertEquals(1, loaded.get());
   }
 
@@ -495,12 +525,15 @@ final class VerifyKeyTests {
   @Test
   void argon2idValuesMayCarryTrailingWhitespace(@TempDir final Path dir) throws Exception {
     final var file = Files.writeString(dir.resolve("argon2id.properties"),
-        "kdf=argon2id \nmemoryKB=19456 \nparallelism=1 \niterations=1 \n");
+        "kdf=argon2id \nmemoryKB=19456 \nparallelism=1 \niterations=1 \n"
+    );
     final long budget = 19456L * 1024 + 128L * 1024 * 1024;
     final var checks = utf8Checks((_, _) -> fail("must not load"), (_, _, _) -> fail("must not verify"),
-        (_, _, _) -> fail("must not verify"), budget - 1);
+        (_, _, _) -> fail("must not verify"), budget - 1
+    );
     assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> fail("preflight before prompt"), checks), 1,
-        "FAIL: Insufficient heap for key derivation. Increase --maxHeap (or Java -Xmx) for this file's KDF settings.");
+        "FAIL: Insufficient heap for key derivation. Increase --maxHeap (or Java -Xmx) for this file's KDF settings."
+    );
   }
 
   @Test
@@ -511,7 +544,8 @@ final class VerifyKeyTests {
     try {
       assumeFalse(Files.isReadable(file), "this user reads files regardless of permissions");
       assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> fail("unreadable file must not request a password")), 1,
-          "FAIL: Could not read the key file. Check file permissions and the Docker user mapping.");
+          "FAIL: Could not read the key file. Check file permissions and the Docker user mapping."
+      );
     } finally {
       Files.setPosixFilePermissions(file, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
     }
@@ -561,10 +595,14 @@ final class VerifyKeyTests {
   void allocationFailureHasSafeDiagnosticAndClearsPassword(@TempDir final Path dir) throws Exception {
     final var file = fixture(dir);
     final var password = PASSWORD.toCharArray();
-    final var checks = utf8Checks((_, _) -> { throw new OutOfMemoryError("must not print exception detail"); },
-        (key, message, signature) -> key.verifySignature(message, signature), VerifyKey::verifyWithJdk, 512L << 20);
+    final var checks = utf8Checks((_, _) -> {
+          throw new OutOfMemoryError("must not print exception detail");
+        },
+        (key, message, signature) -> key.verifySignature(message, signature), VerifyKey::verifyWithJdk, 512L << 20
+    );
     assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> password, checks), 1,
-        "FAIL: Insufficient heap for key derivation. Increase --maxHeap (or Java -Xmx) for this file's KDF settings.");
+        "FAIL: Insufficient heap for key derivation. Increase --maxHeap (or Java -Xmx) for this file's KDF settings."
+    );
     assertArrayEquals(new char[password.length], password);
   }
 }

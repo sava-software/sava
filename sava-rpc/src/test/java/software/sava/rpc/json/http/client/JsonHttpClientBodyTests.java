@@ -52,7 +52,8 @@ final class JsonHttpClientBodyTests {
     // The published stream path still attempts gzip decoding for the same empty
     // wire body. A differential fuzzer must account for this existing difference.
     assertThrows(UncheckedIOException.class, () -> JsonHttpClient.readBody(
-        StubHttpResponse.of(new ByteArrayInputStream(empty), "Content-Encoding", "gzip")));
+        StubHttpResponse.of(new ByteArrayInputStream(empty), "Content-Encoding", "gzip"))
+    );
   }
 
   @Test
@@ -99,7 +100,8 @@ final class JsonHttpClientBodyTests {
         "x-gzip", " X-GZIP ", "identity, x-gzip", "X-gZiP,br"}) {
       assertArrayEquals(raw, JsonHttpClient.readBody(StubHttpResponse.of(compressed, "Content-Encoding", list)), list);
       assertArrayEquals(raw, JsonHttpClient.readBody(
-          StubHttpResponse.of(new ByteArrayInputStream(compressed), "Content-Encoding", list)), list);
+          StubHttpResponse.of(new ByteArrayInputStream(compressed), "Content-Encoding", list)), list
+      );
     }
     for (final String list : new String[]{
         "identity, br", "gzipx, identity", "identity, agzip", "gzi,p", ",", " , ", "", "gzap", "GZIQ, br",
@@ -170,7 +172,8 @@ final class JsonHttpClientBodyTests {
     final var decoded = new byte[1][];
 
     final var records = TestLogs.capture(JsonHttpClient.class, Level.FINE,
-        () -> decoded[0] = JsonHttpClient.readBody(response));
+        () -> decoded[0] = JsonHttpClient.readBody(response)
+    );
 
     assertArrayEquals(raw, decoded[0], "an invalid allocation hint must not prevent decoding");
     final var diagnostics = records.stream()
@@ -223,7 +226,8 @@ final class JsonHttpClientBodyTests {
     System.arraycopy(badMagicTail, 0, body, member.length, badMagicTail.length);
     assertArrayEquals(raw, JsonHttpClient.readBody(StubHttpResponse.of(body, "Content-Encoding", "gzip")));
     assertArrayEquals(raw, JsonHttpClient.readBody(
-        StubHttpResponse.of(new ByteArrayInputStream(body), "Content-Encoding", "gzip")));
+        StubHttpResponse.of(new ByteArrayInputStream(body), "Content-Encoding", "gzip"))
+    );
   }
 
   private static byte[] concat(final byte[] first, final byte[] second) {
@@ -267,7 +271,8 @@ final class JsonHttpClientBodyTests {
       final byte[] joined = concat(members[0], members[1]);
       assertArrayEquals(joined, JsonHttpClient.readBody(StubHttpResponse.of(body, "Content-Encoding", "gzip")));
       assertArrayEquals(joined, JsonHttpClient.readBody(
-          StubHttpResponse.of(new ByteArrayInputStream(body), "Content-Encoding", "gzip")));
+          StubHttpResponse.of(new ByteArrayInputStream(body), "Content-Encoding", "gzip"))
+      );
     }
   }
 
@@ -278,9 +283,11 @@ final class JsonHttpClientBodyTests {
     final byte[] raw = ascii("{\"result\":\"one byte at a time\"}");
     assertArrayEquals(raw, JsonHttpClient.readBody(StubHttpResponse.of(oneByteAtATime(raw))));
     assertArrayEquals(raw, JsonHttpClient.readBody(
-        StubHttpResponse.of(oneByteAtATime(gzip(raw)), "Content-Encoding", "gzip")));
+        StubHttpResponse.of(oneByteAtATime(gzip(raw)), "Content-Encoding", "gzip"))
+    );
     assertArrayEquals(concat(raw, raw), JsonHttpClient.readBody(
-        StubHttpResponse.of(oneByteAtATime(concat(gzip(raw), gzip(raw))), "Content-Encoding", "gzip")));
+        StubHttpResponse.of(oneByteAtATime(concat(gzip(raw), gzip(raw))), "Content-Encoding", "gzip"))
+    );
   }
 
   @Test

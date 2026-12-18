@@ -22,9 +22,11 @@ final class HostEncodingTests {
   @Test
   void refusalIsTheFailureLineNamingThePropertyAndItsValue() {
     assertEquals("FAIL: Encrypted-key passwords require a UTF-8 locale (native.encoding is GBK); "
-        + "select an installed UTF-8 locale using LANG or LC_ALL.", HostEncoding.refusal("GBK"));
+        + "select an installed UTF-8 locale using LANG or LC_ALL.", HostEncoding.refusal("GBK")
+    );
     assertEquals("FAIL: Encrypted-key passwords require a UTF-8 locale (native.encoding is null); "
-        + "select an installed UTF-8 locale using LANG or LC_ALL.", HostEncoding.refusal(null));
+        + "select an installed UTF-8 locale using LANG or LC_ALL.", HostEncoding.refusal(null)
+    );
     assertEquals(2, HostEncoding.STATUS, "the scripts' status for the same condition");
   }
 }

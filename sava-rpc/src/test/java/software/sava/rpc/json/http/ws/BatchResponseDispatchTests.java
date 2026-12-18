@@ -285,11 +285,13 @@ final class BatchResponseDispatchTests {
         .filter(record -> level.equals(record.getLevel()) && template.equals(record.getMessage()))
         .toList();
     assertEquals(1, matches.size(), () -> "expected one " + level + " record for '" + template + "', got: "
-        + records.stream().map(record -> record.getLevel() + " " + record.getMessage()).toList());
+        + records.stream().map(record -> record.getLevel() + " " + record.getMessage()).toList()
+    );
     final var record = matches.getFirst();
     final var actualParameters = record.getParameters();
     assertArrayEquals(parameters, actualParameters == null ? new Object[0] : actualParameters,
-        "diagnostic parameters classify the specific outcome");
+        "diagnostic parameters classify the specific outcome"
+    );
     return record;
   }
 
@@ -303,7 +305,8 @@ final class BatchResponseDispatchTests {
     assertEquals(List.of(), records.stream()
         .filter(record -> record.getLevel().intValue() >= Level.WARNING.intValue())
         .map(record -> record.getLevel() + " " + record.getMessage())
-        .toList());
+        .toList()
+    );
   }
 
   /// Each confirmation in an array installs its own grant, as it would alone: every request's
@@ -325,25 +328,31 @@ final class BatchResponseDispatchTests {
       assertEquals(1, socket.sentText.size(), () -> "the three requests share one array: " + socket.sentText);
 
       final var records = TestLogs.capture(SolanaJsonRpcWebsocket.class, () -> {
-        feed(ws, socket, """
-            [{"jsonrpc":"2.0","result":700,"id":2},{"jsonrpc":"2.0","result":701,"id":3},{"jsonrpc":"2.0","result":702,"id":4}]""");
-        feed(ws, socket, accountNotification(702, 12));
-        feed(ws, socket, accountNotification(700, 10));
-        feed(ws, socket, accountNotification(701, 11));
-      });
+            feed(ws, socket, """
+                [{"jsonrpc":"2.0","result":700,"id":2},{"jsonrpc":"2.0","result":701,"id":3},{"jsonrpc":"2.0","result":702,"id":4}]"""
+            );
+            feed(ws, socket, accountNotification(702, 12));
+            feed(ws, socket, accountNotification(700, 10));
+            feed(ws, socket, accountNotification(701, 11));
+          }
+      );
 
       assertAll(
           () -> assertEquals(List.of(KEY_A), receivedA.stream().map(AccountInfo::pubKey).toList()),
           () -> assertEquals(List.of(10L), receivedA.stream().map(AccountInfo::lamports).toList(),
-              "grant 700 is request 2's"),
+              "grant 700 is request 2's"
+          ),
           () -> assertEquals(List.of(KEY_B), receivedB.stream().map(AccountInfo::pubKey).toList()),
           () -> assertEquals(List.of(11L), receivedB.stream().map(AccountInfo::lamports).toList(),
-              "grant 701 is request 3's"),
+              "grant 701 is request 3's"
+          ),
           () -> assertEquals(List.of(KEY_C), receivedC.stream().map(AccountInfo::pubKey).toList()),
           () -> assertEquals(List.of(12L), receivedC.stream().map(AccountInfo::lamports).toList(),
-              "grant 702 is request 4's"),
+              "grant 702 is request 4's"
+          ),
           () -> assertEquals(1, socket.sentText.size(),
-              () -> "no notification found its grant missing and cancelled it: " + socket.sentText),
+              () -> "no notification found its grant missing and cancelled it: " + socket.sentText
+          ),
           () -> assertEquals(List.of(), dispatched),
           () -> assertNoWarnings(records)
       );
@@ -370,9 +379,11 @@ final class BatchResponseDispatchTests {
         ws.exceptionSubscribe(dispatched::add);
         final var subA = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
         assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_A, subA::set, _ -> {
-        })); // request 2
+            }
+        )); // request 2
         assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_B, null, _ -> {
-        })); // request 3
+            }
+        )); // request 3
         final var socket = new RecordingWebSocket();
         ws.onOpen(socket);
 
@@ -386,9 +397,13 @@ final class BatchResponseDispatchTests {
         assertDiagnostic(records, Level.WARNING, REQUEST_REJECTED, 3L, HOST, Channel.account, KEY_B.toBase58());
         assertEquals(0, matching(records, Level.WARNING, UNEXPECTED).size(), array);
         assertTrue(ws.accountSubscribe(KEY_B, _ -> {
-        }), () -> array + ": request 3's key is free for a corrected subscribe");
+                }
+            ), () -> array + ": request 3's key is free for a corrected subscribe"
+        );
         assertFalse(ws.accountSubscribe(KEY_A, _ -> {
-        }), () -> array + ": request 2's key stays held by its grant");
+                }
+            ), () -> array + ": request 2's key stays held by its grant"
+        );
       }
     }
   }
@@ -420,11 +435,14 @@ final class BatchResponseDispatchTests {
       final Map<Long, Subscription<?>> handles = new TreeMap<>();
       // Requests 2-4 are confirmed, then cancelled: their cancellations go out as requests 8-10.
       assertTrue(ws.accountSubscribe(KEY_D, _ -> {
-      })); // request 2
+          }
+      )); // request 2
       assertTrue(ws.accountSubscribe(KEY_E, _ -> {
-      })); // request 3
+          }
+      )); // request 3
       assertTrue(ws.accountSubscribe(KEY_F, _ -> {
-      })); // request 4
+          }
+      )); // request 4
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       feed(ws, socket, grant(2, 800));
@@ -434,11 +452,14 @@ final class BatchResponseDispatchTests {
       assertTrue(ws.accountUnsubscribe(KEY_E));
       assertTrue(ws.accountUnsubscribe(KEY_F));
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_A, sub -> handles.put(sub.msgId(), sub), _ -> {
-      })); // request 5
+          }
+      )); // request 5
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_B, sub -> handles.put(sub.msgId(), sub), _ -> {
-      })); // request 6
+          }
+      )); // request 6
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_C, sub -> handles.put(sub.msgId(), sub), _ -> {
-      })); // request 7
+          }
+      )); // request 7
       // Requests 2-4 went out as one array; the cancellations flush first, minted as requests
       // 8-10, each alone, then requests 5-7 share the pass's array.
       ws.checkCycle(0L);
@@ -447,7 +468,8 @@ final class BatchResponseDispatchTests {
               "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"accountUnsubscribe\",\"params\":[801]}",
               "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"accountUnsubscribe\",\"params\":[802]}"
           ), socket.sentText.subList(1, 4),
-          () -> "the cancellations are requests 8-10, sent ahead of requests 5-7: " + socket.sentText);
+          () -> "the cancellations are requests 8-10, sent ahead of requests 5-7: " + socket.sentText
+      );
       assertEquals(5, socket.sentText.size(), socket.sentText::toString);
 
       final var answers = List.of(
@@ -463,51 +485,62 @@ final class BatchResponseDispatchTests {
           refusal(7)
       );
       final var records = TestLogs.capture(SolanaJsonRpcWebsocket.class, () -> {
-        deliver(ws, socket, answers, asOneArray);
-        feed(ws, socket, accountNotification(800, 1));
-        feed(ws, socket, accountNotification(801, 1));
-        feed(ws, socket, accountNotification(802, 1));
-        try {
-          clock.advanceMillis(TIMINGS.subscriptionResendDelay());
-          ws.checkCycle(0L);
-          assertEquals(1, framesContaining(socket, "\"id\":7,"),
-              "an age equal to the resend window has not exceeded it");
-          clock.advanceMillis(1L);
-          ws.checkCycle(0L);
-        } catch (final InterruptedException ex) {
-          throw new AssertionError(ex);
-        }
-      });
+            deliver(ws, socket, answers, asOneArray);
+            feed(ws, socket, accountNotification(800, 1));
+            feed(ws, socket, accountNotification(801, 1));
+            feed(ws, socket, accountNotification(802, 1));
+            try {
+              clock.advanceMillis(TIMINGS.subscriptionResendDelay());
+              ws.checkCycle(0L);
+              assertEquals(1, framesContaining(socket, "\"id\":7,"),
+                  "an age equal to the resend window has not exceeded it"
+              );
+              clock.advanceMillis(1L);
+              ws.checkCycle(0L);
+            } catch (final InterruptedException ex) {
+              throw new AssertionError(ex);
+            }
+          }
+      );
 
       final var shape = asOneArray ? "one array" : "one message each";
       assertAll(shape,
           () -> assertEquals(2, framesContaining(socket, "\"params\":[800]"),
-              "the true acknowledgement freed id 800's cancellation gate"),
+              "the true acknowledgement freed id 800's cancellation gate"
+          ),
           () -> assertEquals(2, framesContaining(socket, "\"params\":[801]"),
-              "the false acknowledgement freed id 801's cancellation gate"),
+              "the false acknowledgement freed id 801's cancellation gate"
+          ),
           () -> assertEquals(2, framesContaining(socket, "\"params\":[802]"),
-              "the numeric answer freed id 802's cancellation gate"),
+              "the numeric answer freed id 802's cancellation gate"
+          ),
           () -> assertDiagnostic(records, Level.FINE, "Un-subscription {0} for {1} was already gone server side.",
-              9L, BigInteger.valueOf(801)),
+              9L, BigInteger.valueOf(801)
+          ),
           () -> assertDiagnostic(records, Level.WARNING,
               "Un-subscription {0} for {1} was answered with a numeric result; settling.",
-              10L, BigInteger.valueOf(802)),
+              10L, BigInteger.valueOf(802)
+          ),
           () -> assertEquals(BigInteger.valueOf(700), handles.get(5L).subId(), "the confirmation installed"),
           () -> assertDiagnostic(records, Level.WARNING, REQUEST_REJECTED, 6L, HOST, Channel.account, KEY_B.toBase58()),
           () -> assertEquals(1, framesContaining(socket, "\"id\":6,"), "the rejected request is never retried"),
           () -> assertNull(handles.get(7L).subId(), "the refused request stays pending"),
           () -> assertEquals(2, framesContaining(socket, "\"id\":7,"),
-              "the refused request is retried once the resend window is exceeded"),
+              "the refused request is retried once the resend window is exceeded"
+          ),
           () -> assertEquals(List.of(
-              "JsonRpcException -32602 OptionalLong[6] Invalid params",
-              "JsonRpcException -32603 OptionalLong[7] Subscription refused"
-          ), dispatched.stream().map(BatchResponseDispatchTests::describe).toList()),
+                  "JsonRpcException -32602 OptionalLong[6] Invalid params",
+                  "JsonRpcException -32603 OptionalLong[7] Subscription refused"
+              ), dispatched.stream().map(BatchResponseDispatchTests::describe).toList()
+          ),
           () -> assertEquals(0, matching(records, Level.WARNING, UNEXPECTED).size()),
           () -> assertFalse(socket.aborted)
       );
       final var observed = Observed.of(ws, socket, dispatched, records, handles);
       assertTrue(ws.accountSubscribe(KEY_B, _ -> {
-      }), shape + ": the rejected request's key is free for a corrected subscribe");
+              }
+          ), shape + ": the rejected request's key is free for a corrected subscribe"
+      );
       return observed;
     }
   }
@@ -522,26 +555,31 @@ final class BatchResponseDispatchTests {
   @Test
   void elementsAdjudicateLikeSeparateMessages() {
     final var grantFirst = List.of(grant(3, 700), """
-        {"jsonrpc":"2.0","result":true,"id":4}""");
+        {"jsonrpc":"2.0","result":true,"id":4}"""
+    );
     final var ackFirst = List.of(grantFirst.getLast(), grantFirst.getFirst());
 
     final var grantFirstBatched = compensationRace(grantFirst, true);
     assertEquals(compensationRace(grantFirst, false), grantFirstBatched,
-        "a grant then an acknowledgement in one array adjudicate as two messages");
+        "a grant then an acknowledgement in one array adjudicate as two messages"
+    );
     assertEquals(2, grantFirstBatched.sent().stream()
             .filter(frame -> frame.contains("accountSubscribe") && frame.contains("\"id\":3,"))
             .count(),
-        () -> "the revived successor re-sends its subscribe: " + grantFirstBatched.sent());
+        () -> "the revived successor re-sends its subscribe: " + grantFirstBatched.sent()
+    );
 
     final var ackFirstBatched = compensationRace(ackFirst, true);
     assertEquals(compensationRace(ackFirst, false), ackFirstBatched,
-        "an acknowledgement then a grant in one array adjudicate as two messages");
+        "an acknowledgement then a grant in one array adjudicate as two messages"
+    );
     final long successorSends = ackFirstBatched.sent().stream()
         .filter(frame -> frame.contains("accountSubscribe") && frame.contains("\"id\":3,"))
         .count();
     assertTrue(ackFirstBatched.aborted() || successorSends == 2,
         () -> "the ambiguous true acknowledgement must replay or replace the connection, never leave the "
-            + "same-id successor silently mapped: " + ackFirstBatched.sent());
+            + "same-id successor silently mapped: " + ackFirstBatched.sent()
+    );
   }
 
   private static Observed compensationRace(final List<String> answers, final boolean asOneArray) {
@@ -550,23 +588,27 @@ final class BatchResponseDispatchTests {
       ws.exceptionSubscribe(dispatched::add);
       final Map<Long, Subscription<?>> handles = new TreeMap<>();
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_A, sub -> handles.put(sub.msgId(), sub), _ -> {
-      })); // request 2
+          }
+      )); // request 2
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       // Cancelled before its confirmation, so tombstoned; the successor is request 3.
       assertTrue(ws.accountUnsubscribe(KEY_A));
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_A, sub -> handles.put(sub.msgId(), sub), _ -> {
-      }));
+          }
+      ));
       ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // transmits request 3
       // The tombstoned request's late grant mints the compensating cancellation, request 4.
       feed(ws, socket, grant(2, 700));
       assertEquals("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"accountUnsubscribe\",\"params\":[700]}",
-          socket.sentText.getLast());
+          socket.sentText.getLast()
+      );
 
       final var records = TestLogs.capture(SolanaJsonRpcWebsocket.class, () -> {
-        deliver(ws, socket, answers, asOneArray);
-        ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // the pass that re-sends a revived successor
-      });
+            deliver(ws, socket, answers, asOneArray);
+            ws.onPong(socket, ByteBuffer.wrap(new byte[0])); // the pass that re-sends a revived successor
+          }
+      );
       return Observed.of(ws, socket, dispatched, records, handles);
     }
   }
@@ -586,16 +628,21 @@ final class BatchResponseDispatchTests {
       final var subB = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
       final var subC = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_A, subA::set, _ -> {
-      })); // request 2
+          }
+      )); // request 2
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_B, subB::set, _ -> {
-      })); // request 3
+          }
+      )); // request 3
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_C, subC::set, _ -> {
-      })); // request 4
+          }
+      )); // request 4
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
 
       final var records = TestLogs.capture(SolanaJsonRpcWebsocket.class, () -> feed(ws, socket, """
-          [{"jsonrpc":"2.0","result":700,"id":2},5,{"jsonrpc":"2.0","result":"x","id":3},{"jsonrpc":"2.0","result":702,"id":4}]"""));
+              [{"jsonrpc":"2.0","result":700,"id":2},5,{"jsonrpc":"2.0","result":"x","id":3},{"jsonrpc":"2.0","result":702,"id":4}]"""
+          )
+      );
 
       final var reports = matching(records, Level.WARNING, UNEXPECTED);
       assertAll(
@@ -604,7 +651,8 @@ final class BatchResponseDispatchTests {
           () -> assertNull(subB.get().subId(), "the unreadable answer installs nothing"),
           () -> assertEquals(2, reports.size(), () -> "one report per malformed element: " + records),
           () -> assertEquals(0, matching(records, Level.WARNING, UNREADABLE_BATCH).size(),
-              "the array itself stayed readable"),
+              "the array itself stayed readable"
+          ),
           () -> assertEquals(2, dispatched.size(), dispatched::toString),
           () -> assertInstanceOf(JsonException.class, dispatched.getFirst(), "5 is not an envelope"),
           () -> assertInstanceOf(NumberFormatException.class, dispatched.getLast(), "\"x\" is not a subscription id"),
@@ -615,7 +663,8 @@ final class BatchResponseDispatchTests {
       clock.advanceMillis(TIMINGS.subscriptionResendDelay() + 1L);
       ws.checkCycle(0L);
       assertEquals(1, framesContaining(socket, "\"id\":3,"),
-          () -> "request 3 is still gated as awaiting an answer, so it is not re-sent: " + socket.sentText);
+          () -> "request 3 is still gated as awaiting an answer, so it is not re-sent: " + socket.sentText
+      );
     }
   }
 
@@ -641,23 +690,28 @@ final class BatchResponseDispatchTests {
         final var subA = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
         final var subB = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
         assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_A, subA::set, _ -> {
-        })); // request 2
+            }
+        )); // request 2
         assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_B, subB::set, _ -> {
-        })); // request 3
+            }
+        )); // request 3
         final var socket = new RecordingWebSocket();
         ws.onOpen(socket);
 
         final var records = TestLogs.capture(SolanaJsonRpcWebsocket.class,
-            () -> assertDoesNotThrow(() -> feed(ws, socket, broken)));
+            () -> assertDoesNotThrow(() -> feed(ws, socket, broken))
+        );
 
         final var diagnostic = assertDiagnostic(records, Level.WARNING, UNREADABLE_BATCH);
         assertEquals(1, dispatched.size(), () -> broken + ": " + dispatched);
         final var failure = assertInstanceOf(JsonException.class, dispatched.getFirst(), broken);
         assertSame(failure, diagnostic.getThrown(), "the diagnostic and the dispatch report one failure");
         assertEquals(0, matching(records, Level.WARNING, UNEXPECTED).size(),
-            () -> broken + ": no element was malformed");
+            () -> broken + ": no element was malformed"
+        );
         assertEquals(BigInteger.valueOf(700), subA.get().subId(),
-            () -> broken + ": the element before the break installed");
+            () -> broken + ": the element before the break installed"
+        );
         assertNull(subB.get().subId(), () -> broken + ": nothing after the break is read");
 
         feed(ws, socket, grant(3, 701));
@@ -683,7 +737,8 @@ final class BatchResponseDispatchTests {
     assertEquals(List.of("JsonRpcException -32602 OptionalLong[3] Invalid params"), rejected.dispatched());
     assertTrue(rejected.diagnostics().contains("WARNING " + REQUEST_REJECTED + " "
             + Arrays.toString(new Object[]{3L, HOST, Channel.account, KEY_B.toBase58()})),
-        () -> "the rejection released request 3: " + rejected.diagnostics());
+        () -> "the rejection released request 3: " + rejected.diagnostics()
+    );
   }
 
   private static Observed oneAnswer(final String message) {
@@ -692,9 +747,11 @@ final class BatchResponseDispatchTests {
       ws.exceptionSubscribe(dispatched::add);
       final Map<Long, Subscription<?>> handles = new TreeMap<>();
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_A, sub -> handles.put(sub.msgId(), sub), _ -> {
-      })); // request 2
+          }
+      )); // request 2
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_B, sub -> handles.put(sub.msgId(), sub), _ -> {
-      })); // request 3
+          }
+      )); // request 3
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       final var records = TestLogs.capture(SolanaJsonRpcWebsocket.class, () -> feed(ws, socket, message));
@@ -715,9 +772,11 @@ final class BatchResponseDispatchTests {
         final var subA = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
         final var subB = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
         assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_A, subA::set, _ -> {
-        })); // request 2
+            }
+        )); // request 2
         assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_B, subB::set, _ -> {
-        })); // request 3
+            }
+        )); // request 3
         final var socket = new RecordingWebSocket();
         ws.onOpen(socket);
         final int sent = socket.sentText.size();
@@ -761,31 +820,36 @@ final class BatchResponseDispatchTests {
       final var subB = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
       assertTrue(ws.accountSubscribe(KEY_A, received::add)); // request 2
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_B, subB::set, _ -> {
-      })); // request 3
+          }
+      )); // request 3
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       feed(ws, socket, grant(2, 700));
       final int sent = socket.sentText.size();
 
       final var records = TestLogs.capture(SolanaJsonRpcWebsocket.class,
-          () -> feed(ws, socket, "[" + accountNotification(700, 10) + "," + grant(3, 701) + "]"));
+          () -> feed(ws, socket, "[" + accountNotification(700, 10) + "," + grant(3, 701) + "]")
+      );
 
       assertDiagnostic(records, Level.WARNING, BATCHED_NOTIFICATION, HOST);
       assertEquals(List.of(), received, "the notification inside the array reaches no consumer");
       assertEquals(BigInteger.valueOf(701), subB.get().subId(), "the response beside it is still read");
 
       final var unknown = TestLogs.capture(SolanaJsonRpcWebsocket.class,
-          () -> feed(ws, socket, "[" + accountNotification(999, 10) + "]"));
+          () -> feed(ws, socket, "[" + accountNotification(999, 10) + "]")
+      );
       assertDiagnostic(unknown, Level.WARNING, BATCHED_NOTIFICATION, HOST);
       assertEquals(sent, socket.sentText.size(), () -> "nothing inside the array is acted on: " + socket.sentText);
 
       feed(ws, socket, accountNotification(700, 10));
       assertEquals(List.of(10L), received.stream().map(AccountInfo::lamports).toList(),
-          "the same notification alone is delivered");
+          "the same notification alone is delivered"
+      );
       feed(ws, socket, accountNotification(999, 10));
       assertEquals(sent + 1, socket.sentText.size(), socket.sentText::toString);
       assertTrue(socket.sentText.getLast().contains("\"params\":[999]"),
-          () -> "the same unknown notification alone is cancelled: " + socket.sentText.getLast());
+          () -> "the same unknown notification alone is cancelled: " + socket.sentText.getLast()
+      );
       assertEquals(List.of(), dispatched);
     }
   }
@@ -803,11 +867,14 @@ final class BatchResponseDispatchTests {
       final var dispatched = new ArrayList<RuntimeException>();
       ws.exceptionSubscribe(dispatched::add);
       assertTrue(ws.accountSubscribe(KEY_A, _ -> {
-      })); // request 2
+          }
+      )); // request 2
       assertTrue(ws.accountSubscribe(KEY_B, _ -> {
-      })); // request 3
+          }
+      )); // request 3
       assertTrue(ws.accountSubscribe(KEY_C, _ -> {
-      })); // request 4
+          }
+      )); // request 4
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
       feed(ws, socket, grant(2, 700));
@@ -817,12 +884,15 @@ final class BatchResponseDispatchTests {
       assertAll(
           () -> assertEquals(1, errors.size(), errors::toString),
           () -> assertTrue(assertInstanceOf(IllegalStateException.class, errors.getFirst()).getMessage()
-              .contains("was assigned to non-equivalent requests"), () -> errors.getFirst().getMessage()),
+              .contains("was assigned to non-equivalent requests"), () -> errors.getFirst().getMessage()
+          ),
           () -> assertTrue(socket.aborted, "the collision replaced the connection"),
           () -> assertEquals(List.of(), dispatched, "the refusal after the retiring element is not dispatched"),
           () -> assertFalse(ws.closed(), "a recording onError keeps the instance open"),
           () -> assertFalse(ws.accountSubscribe(KEY_A, _ -> {
-          }), "the registration that owns the id is still held")
+                  }
+              ), "the registration that owns the id is still held"
+          )
       );
     }
   }
@@ -840,15 +910,18 @@ final class BatchResponseDispatchTests {
       ws.exceptionSubscribe(dispatched::add);
       final var subA = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_A, subA::set, _ -> {
-      })); // request 2
+          }
+      )); // request 2
       assertTrue(ws.accountSubscribe(KEY_B, _ -> {
-      })); // request 3
+          }
+      )); // request 3
       final var displaced = new RecordingWebSocket();
       ws.onOpen(displaced);
       final var successor = new RecordingWebSocket();
       final var stale = new TakeoverOnRead("[" + grant(2, 700) + ","
           + "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"Invalid params\"},\"id\":3},"
-          + refusal(2) + "]", () -> ws.onOpen(successor));
+          + refusal(2) + "]", () -> ws.onOpen(successor)
+      );
 
       ws.onText(displaced, stale, true);
 
@@ -857,7 +930,9 @@ final class BatchResponseDispatchTests {
           () -> assertEquals(0, ws.lock.getHoldCount(), "the stale callback released the lock"),
           () -> assertNull(subA.get().subId(), "only the successor may confirm its re-armed request"),
           () -> assertFalse(ws.accountSubscribe(KEY_B, _ -> {
-          }), "the successor still owns request 3's durable key"),
+                  }
+              ), "the successor still owns request 3's durable key"
+          ),
           () -> assertEquals(List.of(), dispatched, "nothing in the stale array is dispatched")
       );
     }
@@ -884,14 +959,15 @@ final class BatchResponseDispatchTests {
     for (int rotation = 0; rotation < backings.length; ++rotation) {
       final int first = rotation;
       assertEachElementOnce("fragments from rotation " + rotation, (ws, socket) -> {
-        int from = 0;
-        for (int i = 0; i <= cuts.length; ++i) {
-          final int to = i < cuts.length ? cuts[i] : array.length();
-          final var fragment = backings[(i + first) % backings.length].of(array.substring(from, to));
-          ws.onText(socket, fragment, to == array.length());
-          from = to;
-        }
-      });
+            int from = 0;
+            for (int i = 0; i <= cuts.length; ++i) {
+              final int to = i < cuts.length ? cuts[i] : array.length();
+              final var fragment = backings[(i + first) % backings.length].of(array.substring(from, to));
+              ws.onText(socket, fragment, to == array.length());
+              from = to;
+            }
+          }
+      );
     }
   }
 
@@ -904,11 +980,14 @@ final class BatchResponseDispatchTests {
       final var subB = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
       final var subC = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_A, subA::set, _ -> {
-      })); // request 2
+          }
+      )); // request 2
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_B, subB::set, _ -> {
-      })); // request 3
+          }
+      )); // request 3
       assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_C, subC::set, _ -> {
-      })); // request 4
+          }
+      )); // request 4
       final var socket = new RecordingWebSocket();
       ws.onOpen(socket);
 
@@ -919,7 +998,8 @@ final class BatchResponseDispatchTests {
           () -> assertNull(subB.get().subId(), "a refusal installs nothing"),
           () -> assertEquals(BigInteger.valueOf(702), subC.get().subId()),
           () -> assertEquals(List.of("JsonRpcException -32603 OptionalLong[3] Subscription refused"),
-              dispatched.stream().map(BatchResponseDispatchTests::describe).toList()),
+              dispatched.stream().map(BatchResponseDispatchTests::describe).toList()
+          ),
           () -> assertNoWarnings(records),
           () -> assertFalse(socket.aborted)
       );
@@ -972,9 +1052,11 @@ final class BatchResponseDispatchTests {
         final var subA = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
         final var subB = new AtomicReference<Subscription<AccountInfo<byte[]>>>();
         assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_A, subA::set, _ -> {
-        })); // request 2
+            }
+        )); // request 2
         assertTrue(ws.accountSubscribe(Commitment.CONFIRMED, KEY_B, subB::set, _ -> {
-        })); // request 3
+            }
+        )); // request 3
         final var socket = new RecordingWebSocket();
         ws.onOpen(socket);
 

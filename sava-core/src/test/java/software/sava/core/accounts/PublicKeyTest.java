@@ -57,11 +57,13 @@ final class PublicKeyTest {
 
     assertEquals(equalCurrentKey, key, "equals observes the mutated bytes");
     assertNotEquals(equalCurrentKey.hashCode(), key.hashCode(),
-        "the cached hash remains from before the mutation");
+        "the cached hash remains from before the mutation"
+    );
     assertEquals(cachedHash, key.hashCode());
     assertEquals(cachedBase58, key.toBase58(), "Base58 also remains cached");
     assertNotEquals(equalCurrentKey.toBase58(), key.toBase58(),
-        "an equal key encodes the current bytes instead");
+        "an equal key encodes the current bytes instead"
+    );
   }
 
   @Test
@@ -281,13 +283,14 @@ final class PublicKeyTest {
     final var classifications = new AtomicInteger();
 
     final var exception = assertThrows(RuntimeException.class, () -> PublicKeyBytes.findProgramAddress(
-        List.of(),
-        PublicKey.NONE,
-        ignored -> {
-          assertTrue(classifications.incrementAndGet() <= 255, "bump zero must not be classified");
-          return false;
-        }
-    ));
+            List.of(),
+            PublicKey.NONE,
+            ignored -> {
+              assertTrue(classifications.incrementAndGet() <= 255, "bump zero must not be classified");
+              return false;
+            }
+        )
+    );
 
     assertEquals(255, classifications.get());
     assertEquals("Unable to find a viable program derived address nonce", exception.getMessage());

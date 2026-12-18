@@ -481,25 +481,25 @@ public interface SolanaRpcWebsocket extends AutoCloseable {
   /// @param subscriptionKey unique among keyed program subscriptions at this commitment
   /// @throws IllegalArgumentException if `subscriptionKey` is null or empty
   default boolean keyedProgramSubscribe(final String subscriptionKey,
-                                         final PublicKey program,
-                                         final List<Filter> filters,
-                                         final Consumer<AccountInfo<byte[]>> consumer) {
+                                        final PublicKey program,
+                                        final List<Filter> filters,
+                                        final Consumer<AccountInfo<byte[]>> consumer) {
     return keyedProgramSubscribe(defaultCommitment(), subscriptionKey, program, filters, null, consumer);
   }
 
   default boolean keyedProgramSubscribe(final Commitment commitment,
-                                         final String subscriptionKey,
-                                         final PublicKey program,
-                                         final List<Filter> filters,
-                                         final Consumer<AccountInfo<byte[]>> consumer) {
+                                        final String subscriptionKey,
+                                        final PublicKey program,
+                                        final List<Filter> filters,
+                                        final Consumer<AccountInfo<byte[]>> consumer) {
     return keyedProgramSubscribe(commitment, subscriptionKey, program, filters, null, consumer);
   }
 
   default boolean keyedProgramSubscribe(final String subscriptionKey,
-                                         final PublicKey program,
-                                         final List<Filter> filters,
-                                         final Consumer<Subscription<AccountInfo<byte[]>>> onSub,
-                                         final Consumer<AccountInfo<byte[]>> consumer) {
+                                        final PublicKey program,
+                                        final List<Filter> filters,
+                                        final Consumer<Subscription<AccountInfo<byte[]>>> onSub,
+                                        final Consumer<AccountInfo<byte[]>> consumer) {
     return keyedProgramSubscribe(defaultCommitment(), subscriptionKey, program, filters, onSub, consumer);
   }
 
@@ -507,11 +507,11 @@ public interface SolanaRpcWebsocket extends AutoCloseable {
   /// without an answer, so a filter-heavy request above that size is connection-fatal there; it
   /// is sent unchanged.
   boolean keyedProgramSubscribe(final Commitment commitment,
-                                 final String subscriptionKey,
-                                 final PublicKey program,
-                                 final List<Filter> filters,
-                                 final Consumer<Subscription<AccountInfo<byte[]>>> onSub,
-                                 final Consumer<AccountInfo<byte[]>> consumer);
+                                final String subscriptionKey,
+                                final PublicKey program,
+                                final List<Filter> filters,
+                                final Consumer<Subscription<AccountInfo<byte[]>>> onSub,
+                                final Consumer<AccountInfo<byte[]>> consumer);
 
   /// Returns the requested slice of account data. Agave before 4.4 ignores this option.
   /// A zero length requests empty data; the account metadata, including `space`, remains whole.

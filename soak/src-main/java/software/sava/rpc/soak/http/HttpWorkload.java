@@ -258,7 +258,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
         .endpoint(endpoint)
         .httpClient(httpClient)
         .defaultCommitment(Commitment.CONFIRMED)
-        .createClient(), false);
+        .createClient(), false
+    );
     final var gzipSubject = new Subject(CLIENT_GZIP, null, true);
     gzipSubject.client = SolanaRpcClient.build()
         .endpoint(endpoint)
@@ -368,7 +369,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
       worker.thread.start();
     }
     twinTask = ctx.timer().scheduleAtFixedRate(this::twinQuietly,
-        TWIN_PERIOD.toMillis(), TWIN_PERIOD.toMillis(), TimeUnit.MILLISECONDS);
+        TWIN_PERIOD.toMillis(), TWIN_PERIOD.toMillis(), TimeUnit.MILLISECONDS
+    );
   }
 
   /// A live run has no controlled peer, so the properties whose oracle *is* the peer are recorded
@@ -382,7 +384,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
       properties.notEvaluated("W3-C", reason);
       properties.notEvaluated("W3-E", reason);
       properties.notEvaluated("W4-C", "live run: the OVERLAP fan-out is not driven against a"
-          + " third-party endpoint");
+          + " third-party endpoint"
+      );
     }
     if (cancelFraction <= 0.0d) {
       properties.notEvaluated("W3-E", "SOAK_CANCEL_FRACTION is zero, so no cancellation was driven");
@@ -444,11 +447,13 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
     final var properties = ctx.properties();
     if (!errorObserved.get() && properties.evaluated("W3-D") == 0L) {
       properties.notEvaluated("W3-D",
-          "no error outcome was observed, so there was nothing for a wedge to follow");
+          "no error outcome was observed, so there was nothing for a wedge to follow"
+      );
     }
     if (!cancelObserved.get() && properties.evaluated("W3-E") == 0L) {
       properties.notEvaluated("W3-E", "no cancellation took effect: every future drawn at"
-          + " SOAK_CANCEL_FRACTION had already completed when its cancellation was due");
+          + " SOAK_CANCEL_FRACTION had already completed when its cancellation was due"
+      );
     }
     if (!overlapObserved.get() && properties.evaluated("W4-C") == 0L) {
       properties.notEvaluated("W4-C", "the run ended before an OVERLAP overlay occurred");
@@ -487,7 +492,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
         ctx.properties().fail("W3-F", subject.name + ": testResponse invoked " + invoked
             + " times for " + completed + " completed default-route exchanges, with " + outstanding
             + " still in flight, " + harnessCancelled + " cancelled by the harness and "
-            + subject.deadlineSettled.sum() + " settled by the client's own exchange deadline");
+            + subject.deadlineSettled.sum() + " settled by the client's own exchange deadline"
+        );
       }
     }
   }
@@ -496,7 +502,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
   public void drain(final Duration bound) {
     if (ctx.live()) {
       ctx.properties().notEvaluated("W5-B1",
-          "live run: the shared HttpClient is asserted only against the controlled peer");
+          "live run: the shared HttpClient is asserted only against the controlled peer"
+      );
       return;
     }
     // W5-B1: the shared client is the context's, and nothing this driver did may have closed it.
@@ -525,17 +532,20 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
         ctx.properties().pass("W5-B1");
       } else {
         ctx.properties().fail("W5-B1", "a fresh client on the shared HttpClient failed after every"
-            + " driver was drained, with no answer from the peer: " + describe(cause));
+            + " driver was drained, with no answer from the peer: " + describe(cause)
+        );
       }
     } catch (final TimeoutException e) {
       ctx.properties().fail("W5-B1", "a fresh client on the shared HttpClient did not settle within "
-          + millis + " ms after every driver was drained; no status line came back");
+          + millis + " ms after every driver was drained; no status line came back"
+      );
     } catch (final RuntimeException e) {
       // A closed client answers here (IllegalStateException), as does a shut-down executor
       // (RejectedExecutionException): both are the direction the property exists to catch.
       ctx.properties().fail("W5-B1",
           "a fresh client on the shared HttpClient could not be used after every driver was"
-              + " drained: " + describe(e));
+              + " drained: " + describe(e)
+      );
     }
   }
 
@@ -647,7 +657,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
     // client would exempt the very requests W3-C and W4-C need the peer to fault.
     final boolean wedgeProbe = subject.claimWedgeProbe();
     final var op = new Op(subject, method, ordinal, expectation, event, "WRAPPED",
-        worker.permits, method.bound(SUBJECT_REQUEST_TIMEOUT.toMillis()), wedgeProbe);
+        worker.permits, method.bound(SUBJECT_REQUEST_TIMEOUT.toMillis()), wedgeProbe
+    );
     final CompletableFuture<?> future;
     try {
       future = invoke(wedgeProbe ? subject.probeClient : subject.client, method, expectation);
@@ -669,7 +680,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
     final var event = new SoakEvents.RpcCall();
     event.begin();
     final var op = new Op(plain, Rpc.GET_ACCOUNT_INFO, ordinal, key, event, "NO_WRAP",
-        worker.permits, Rpc.GET_ACCOUNT_INFO.bound(SUBJECT_REQUEST_TIMEOUT.toMillis()), false);
+        worker.permits, Rpc.GET_ACCOUNT_INFO.bound(SUBJECT_REQUEST_TIMEOUT.toMillis()), false
+    );
     op.noWrap = true;
     final CompletableFuture<HttpResponse<byte[]>> future;
     try {
@@ -693,7 +705,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
   private void arm(final Op op, final CompletableFuture<?> future) {
     op.future = future;
     op.watchdog = ctx.timer().schedule(() -> settle(op, null, new HarnessDeadline(op)),
-        op.boundNanos, TimeUnit.NANOSECONDS);
+        op.boundNanos, TimeUnit.NANOSECONDS
+    );
     future.whenComplete((value, failure) -> {
       // The registry loses the operation here, not in `settle`: the watchdog settles an operation
       // the client is still holding and leaves its future running on purpose, and an exchange
@@ -752,27 +765,28 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
     final long windowMillis = delayMillis + 2L * SUBJECT_REQUEST_TIMEOUT.toMillis()
         + 2L * DEADLINE_SLACK.toMillis();
     ctx.timer().schedule(() -> {
-      // flagged before the cancel: `cancel` completes the future on this thread, and the settle
-      // that runs from it has to see who cancelled
-      op.cancelDriven = true;
-      if (!future.cancel(true)) {
-        return;
-      }
-      cancelObserved.set(true);
-      final var check = new CancellationCheck(subject, windowMillis);
-      if (pendingCancellations.size() >= MAX_PENDING_CANCELLATIONS) {
-        // The queue is a harness structure and is bounded like every other one here. Dropping a
-        // check is counted rather than silent: a run that dropped them is a run whose W3-E
-        // denominator is smaller than its cancellations, and the report has to be able to say so.
-        counters.increment(CANCEL_CHECKS_DROPPED);
-      } else {
-        pendingCancellations.add(check);
-        ctx.timer().schedule(() -> settleCancellation(check), windowMillis, TimeUnit.MILLISECONDS);
-      }
-      // Drop whatever has already been decided, so the queue tracks outstanding windows rather
-      // than the run's whole cancellation history.
-      pendingCancellations.removeIf(CancellationCheck::decided);
-    }, delayMillis, TimeUnit.MILLISECONDS);
+          // flagged before the cancel: `cancel` completes the future on this thread, and the settle
+          // that runs from it has to see who cancelled
+          op.cancelDriven = true;
+          if (!future.cancel(true)) {
+            return;
+          }
+          cancelObserved.set(true);
+          final var check = new CancellationCheck(subject, windowMillis);
+          if (pendingCancellations.size() >= MAX_PENDING_CANCELLATIONS) {
+            // The queue is a harness structure and is bounded like every other one here. Dropping a
+            // check is counted rather than silent: a run that dropped them is a run whose W3-E
+            // denominator is smaller than its cancellations, and the report has to be able to say so.
+            counters.increment(CANCEL_CHECKS_DROPPED);
+          } else {
+            pendingCancellations.add(check);
+            ctx.timer().schedule(() -> settleCancellation(check), windowMillis, TimeUnit.MILLISECONDS);
+          }
+          // Drop whatever has already been decided, so the queue tracks outstanding windows rather
+          // than the run's whole cancellation history.
+          pendingCancellations.removeIf(CancellationCheck::decided);
+        }, delayMillis, TimeUnit.MILLISECONDS
+    );
   }
 
   /// One cancellation's W3-E window: the client's mismatch and timeout counts when the
@@ -809,7 +823,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
       ctx.properties().fail("W3-E", check.subject.name + ": a cancellation was followed by "
           + mismatches + " association mismatches and " + overdue
           + " exchanges on the same client left unsettled past their own bound within "
-          + check.windowMillis + " ms");
+          + check.windowMillis + " ms"
+      );
     }
   }
 
@@ -955,7 +970,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
       ctx.properties().pass("W3-A");
     } else if (outcome == Outcome.MISMATCH) {
       ctx.properties().fail("W3-A", op.method.wireName + '(' + op.expectation + ") on "
-          + op.subject.name + ": " + detail);
+          + op.subject.name + ": " + detail
+      );
     }
   }
 
@@ -1003,10 +1019,11 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
           + TimeUnit.NANOSECONDS.toMillis(op.exchangeDeadlineNanos) + " ms exchange deadline plus "
           + DEADLINE_SLACK.toMillis() + " ms of slack)"
           + (op.w4c ? "; sentinel timer on the common pool "
-              + (op.w4cSentinelLateNanos == Long.MIN_VALUE ? "had not fired"
-                  : "fired " + TimeUnit.NANOSECONDS.toMillis(Math.max(0L, op.w4cSentinelLateNanos)) + " ms late")
-              + ", pool queued=" + ForkJoinPool.commonPool().getQueuedSubmissionCount()
-              + " active=" + ForkJoinPool.commonPool().getActiveThreadCount() : ""));
+          + (op.w4cSentinelLateNanos == Long.MIN_VALUE ? "had not fired"
+          : "fired " + TimeUnit.NANOSECONDS.toMillis(Math.max(0L, op.w4cSentinelLateNanos)) + " ms late")
+          + ", pool queued=" + ForkJoinPool.commonPool().getQueuedSubmissionCount()
+          + " active=" + ForkJoinPool.commonPool().getActiveThreadCount() : "")
+      );
     }
     if (op.w4c) {
       // How late the exchange deadline itself was, measured only when the client's own timer is
@@ -1048,7 +1065,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
       } else {
         ctx.properties().fail("W3-D", subject.name + ": the operation after an error settled "
             + outcome + " in " + TimeUnit.NANOSECONDS.toMillis(elapsedNanos) + " ms (bound "
-            + bound + " ms): " + detail);
+            + bound + " ms): " + detail
+        );
       }
     }
     if (outcome.error) {
@@ -1240,7 +1258,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
         yield null;
       }
       case GET_PROGRAM_ACCOUNTS -> verifyProgramAccounts((List<AccountInfo<byte[]>>) value,
-          (PublicKey) expectation);
+          (PublicKey) expectation
+      );
       case GET_BLOCK -> {
         final var block = (Block) value;
         final long slot = (Long) expectation;
@@ -1364,30 +1383,36 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
     // never counted.
     final var plainFuture = plain.client.getAccountInfo(key);
     arm(new Op(plain, Rpc.GET_ACCOUNT_INFO, ordinal, key, begun(), "WRAPPED", null,
-        Rpc.GET_ACCOUNT_INFO.bound(SUBJECT_REQUEST_TIMEOUT.toMillis()), false), plainFuture);
+            Rpc.GET_ACCOUNT_INFO.bound(SUBJECT_REQUEST_TIMEOUT.toMillis()), false
+        ), plainFuture
+    );
     final var gzipFuture = gzip.client.getAccountInfo(key);
     arm(new Op(gzip, Rpc.GET_ACCOUNT_INFO, ordinal, key, begun(), "WRAPPED", null,
-        Rpc.GET_ACCOUNT_INFO.bound(SUBJECT_REQUEST_TIMEOUT.toMillis()), false), gzipFuture);
+            Rpc.GET_ACCOUNT_INFO.bound(SUBJECT_REQUEST_TIMEOUT.toMillis()), false
+        ), gzipFuture
+    );
     plainFuture.thenCombine(gzipFuture, (left, right) -> {
-      if (right != null && RpcOracle.stampIntact(right.data())
-          && gzip.identityServed(RpcOracle.stampRequestId(right.data()))) {
-        // The rotation served the gzip half with no encoding: two identity bodies agreeing is not
-        // a decoding observation, so this twin records no verdict (it used to pass; review).
-        counters.increment(Counters.HTTP_TWIN_IDENTITY_SERVED);
-        return null;
-      }
-      final long leftProjection = projection(left);
-      final long rightProjection = projection(right);
-      if (leftProjection == rightProjection && leftProjection != -1L) {
-        ctx.properties().pass("W3-C");
-        counters.increment(Counters.RPC_GZIP_OK);
-      } else {
-        ctx.properties().fail("W3-C", "twin " + ordinal + " for " + key.toBase58()
-            + ": the plain client decoded " + leftProjection + ", the gzip client "
-            + rightProjection);
-      }
-      return null;
-    }).exceptionally(failure -> {
+          if (right != null && RpcOracle.stampIntact(right.data())
+              && gzip.identityServed(RpcOracle.stampRequestId(right.data()))) {
+            // The rotation served the gzip half with no encoding: two identity bodies agreeing is not
+            // a decoding observation, so this twin records no verdict (it used to pass; review).
+            counters.increment(Counters.HTTP_TWIN_IDENTITY_SERVED);
+            return null;
+          }
+          final long leftProjection = projection(left);
+          final long rightProjection = projection(right);
+          if (leftProjection == rightProjection && leftProjection != -1L) {
+            ctx.properties().pass("W3-C");
+            counters.increment(Counters.RPC_GZIP_OK);
+          } else {
+            ctx.properties().fail("W3-C", "twin " + ordinal + " for " + key.toBase58()
+                + ": the plain client decoded " + leftProjection + ", the gzip client "
+                + rightProjection
+            );
+          }
+          return null;
+        }
+    ).exceptionally(failure -> {
       // Either twin failing cleanly is a pass for the malformed sub-cases; the per-response check
       // in `settle` has already classified which kind of clean failure it was.
       return null;
@@ -1399,7 +1424,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
       return -1L;
     }
     return RpcOracle.keyProjection(account.data(),
-        account.owner() == null ? null : account.owner().toBase58(), account.space());
+        account.owner() == null ? null : account.owner().toBase58(), account.space()
+    );
   }
 
   private void overlapQuietly() {
@@ -1424,7 +1450,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
       final var event = new SoakEvents.RpcCall();
       event.begin();
       final var op = new Op(plain, Rpc.GET_PROGRAM_ACCOUNTS, ordinal, programKey, event, "WRAPPED",
-          null, PGA_BOUND.toNanos(), false);
+          null, PGA_BOUND.toNanos(), false
+      );
       arm(op, plain.client.getProgramAccounts(programKey));
     }
     for (int i = 0; i < W4C_CALLS; ++i) {
@@ -1432,7 +1459,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
       final var event = new SoakEvents.RpcCall();
       event.begin();
       final var op = new Op(plain, Rpc.GET_SLOT, ordinal, null, event, "WRAPPED", null,
-          2L * W4C_REQUEST_TIMEOUT.toNanos() + OP_GRACE.toNanos(), false);
+          2L * W4C_REQUEST_TIMEOUT.toNanos() + OP_GRACE.toNanos(), false
+      );
       op.w4c = true;
       op.exchangeDeadlineNanos = 2L * W4C_REQUEST_TIMEOUT.toNanos();
       op.deadlineProperty = "W4-C";
@@ -1444,10 +1472,11 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
       final long armedNanos = System.nanoTime();
       op.w4cSentinelLateNanos = Long.MIN_VALUE;
       ForkJoinPool.commonPool().schedule(() -> {
-        final long late = System.nanoTime() - armedNanos - op.exchangeDeadlineNanos;
-        op.w4cSentinelLateNanos = late;
-        counters.record(Counters.HIST_HTTP_W4C_SENTINEL_LATE, Math.max(0L, late));
-      }, op.exchangeDeadlineNanos, TimeUnit.NANOSECONDS);
+            final long late = System.nanoTime() - armedNanos - op.exchangeDeadlineNanos;
+            op.w4cSentinelLateNanos = late;
+            counters.record(Counters.HIST_HTTP_W4C_SENTINEL_LATE, Math.max(0L, late));
+          }, op.exchangeDeadlineNanos, TimeUnit.NANOSECONDS
+      );
       arm(op, deadlineClient.getSlot());
     }
   }
@@ -1672,7 +1701,8 @@ public final class HttpWorkload implements Workload, GaugeSampler.GaugeSource {
           // The body still carries the gzip magic after the client said it had read it: the
           // encoding was announced and not applied. A sharp, race-free decoding defect.
           ctx.properties().fail("W3-C", "a body announced as " + encoding
-              + " reached testResponse still gzip-framed, " + body.length + " bytes");
+              + " reached testResponse still gzip-framed, " + body.length + " bytes"
+          );
         } else if (body != null && body.length > 0 && complete(body)) {
           ctx.properties().pass("W3-C");
         }

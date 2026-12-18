@@ -57,12 +57,13 @@ public final class VerifyKey {
 
   static char[] readPassword() {
     return readPassword(System.getenv(PASSWORD_ENV), () -> {
-      final var console = System.console();
-      if (console == null) {
-        throw new IllegalStateException("No interactive console");
-      }
-      return console.readPassword("Encryption password: ");
-    });
+          final var console = System.console();
+          if (console == null) {
+            throw new IllegalStateException("No interactive console");
+          }
+          return console.readPassword("Encryption password: ");
+        }
+    );
   }
 
   static char[] readPassword(final String environment, final Supplier<char[]> prompt) {
@@ -138,7 +139,8 @@ public final class VerifyKey {
         final int memoryKb = Integer.parseInt(properties.getProperty("memoryKB", "").strip());
         KeyDerivation.createArgon2id(memoryKb,
             Integer.parseInt(properties.getProperty("parallelism", "").strip()),
-            Integer.parseInt(properties.getProperty("iterations", "").strip()));
+            Integer.parseInt(properties.getProperty("iterations", "").strip())
+        );
         // Same headroom as the generator; this is a preflight, not an allocation guarantee.
         if (((long) memoryKb << 10) + (128L << 20) > checks.maxHeap()) {
           err.println(MEMORY_FAILURE);
@@ -234,8 +236,8 @@ public final class VerifyKey {
   }
 
   static boolean verifyWithJdk(final PublicKey publicKey,
-                                       final byte[] message,
-                                       final byte[] signature) throws GeneralSecurityException {
+                               final byte[] message,
+                               final byte[] signature) throws GeneralSecurityException {
     final var verifier = Signature.getInstance("Ed25519", "SunEC");
     verifier.initVerify(publicKey.toJavaPublicKey());
     verifier.update(message);

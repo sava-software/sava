@@ -29,7 +29,7 @@ public interface Subscription<T> extends Consumer<T>, Runnable {
                                                        final Consumer<T> consumer) {
     return new AccountSubscription<>(commitment, channel, publicKey, msgId, msg, onSub, consumer);
   }
-  
+
   static <T> Subscription<T> createSubscription(final Commitment commitment,
                                                 final Channel channel,
                                                 final String key,
