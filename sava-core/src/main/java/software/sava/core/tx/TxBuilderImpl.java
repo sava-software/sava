@@ -254,7 +254,7 @@ final class TxBuilderImpl implements TxBuilder {
 
     final var accounts = HashMap.<PublicKey, AccountMeta>newHashMap(MAX_V1_ACCOUNTS);
     final int instructionPayloadLength = mergeAccounts(feePayer, accounts, instructions);
-    final var sortedAccounts = TransactionRecord.sortLegacyAccounts(accounts);
+    final var sortedAccounts = sortAccounts(accounts);
 
     final int numAccounts = sortedAccounts.length;
     if (strict) {
@@ -444,7 +444,7 @@ final class TxBuilderImpl implements TxBuilder {
     for (final var account : accounts) {
       merged.merge(account.publicKey(), account, MERGE_ACCOUNT_META);
     }
-    return serializeMessage(TransactionRecord.sortLegacyAccounts(merged));
+    return serializeMessage(sortAccounts(merged));
   }
 
   /// The message over `orderedAccounts` as given: writable signers, read-only signers, writable
@@ -483,6 +483,26 @@ final class TxBuilderImpl implements TxBuilder {
         orderedAccounts, numRequiredSignatures, numReadonlySignedAccounts, numReadonlyUnsignedAccounts,
         instructionPayloadLength, false
     );
+  }
+
+  /// The sort ranks every account flagged as a fee payer equally, and instructions parsed from
+  /// another transaction carry that transaction's flag, so this builder's own is moved to index 0.
+  private AccountMeta[] sortAccounts(final Map<PublicKey, AccountMeta> accounts) {
+    final var sortedAccounts = TransactionRecord.sortLegacyAccounts(accounts);
+    if (feePayer != null) {
+      final var feePayerKey = feePayer.publicKey();
+      final var first = sortedAccounts[0];
+      if (!first.publicKey().equals(feePayerKey)) {
+        // mergeAccounts put the fee payer among the accounts, so the search ends.
+        int i = 1;
+        while (!sortedAccounts[i].publicKey().equals(feePayerKey)) {
+          ++i;
+        }
+        sortedAccounts[0] = sortedAccounts[i];
+        sortedAccounts[i] = first;
+      }
+    }
+    return sortedAccounts;
   }
 
   private static int mergeAccounts(final AccountMeta feePayer,

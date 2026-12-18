@@ -325,6 +325,81 @@ final class MessageBuilderTests {
     assertEquals(OTHER, TransactionSkeleton.deserializeSkeleton(added).parseAccounts()[0].publicKey());
   }
 
+  /// Instructions parsed from a transaction flag its fee payer, so a message or transaction built
+  /// from two of them under a third key holds three flagged accounts. The key the builder was
+  /// given leads and the others stay writable signers. Each key takes each part: the account map
+  /// yields the three in an order of its own, so the given key is found first, second and third.
+  @Test
+  void theKeyABuilderIsGivenLeadsTheFeePayersOfParsedTransactions() {
+    final var destination = key(3);
+    final var keys = new PublicKey[]{PAYER, OTHER, key(5)};
+    for (int round = 0; round < keys.length; ++round) {
+      final var given = keys[round];
+      final var paid = new PublicKey[]{keys[(round + 1) % keys.length], keys[(round + 2) % keys.length]};
+      final var sources = new TransactionSkeleton[paid.length];
+      final var parsedAccounts = new AccountMeta[paid.length];
+      final var parsed = new ArrayList<Instruction>();
+      for (int i = 0; i < paid.length; ++i) {
+        sources[i] = TransactionSkeleton.deserializeSkeleton(TxBuilder.createBuilder()
+            .feePayer(paid[i])
+            .addInstruction(instruction(createWritableSigner(paid[i]), createWrite(destination)))
+            .createTransaction()
+            .serialized()
+        );
+        final var accounts = sources[i].parseAccounts();
+        assertTrue(accounts[0].feePayer());
+        parsedAccounts[i] = accounts[0];
+        parsed.addAll(Arrays.asList(sources[i].parseInstructions(accounts)));
+      }
+      final var instructions = parsed.toArray(Instruction[]::new);
+      final var expected = Map.of(
+          given, new Role(true, true),
+          paid[0], new Role(true, true),
+          paid[1], new Role(true, true),
+          destination, new Role(false, true),
+          PROGRAM, new Role(false, false)
+      );
+
+      final var message = TransactionSkeleton.deserializeSkeleton(MessageBuilder.createBuilder()
+          .firstSigner(given)
+          .addInstructions(parsed)
+          .serializeMessage()
+      );
+      final var messageAccounts = message.parseAccounts();
+      assertEquals(given, messageAccounts[0].publicKey());
+      assertEquals(expected, roles(messageAccounts));
+      assertEquals(named(instructions), named(message.parseInstructions(messageAccounts)));
+
+      final var added = TransactionSkeleton.deserializeSkeleton(MessageBuilder.createBuilder()
+          .firstSigner(given)
+          .addInstruction(instruction(createWrite(destination)))
+          .addAccount(parsedAccounts[0])
+          .addAccount(parsedAccounts[1])
+          .serializeMessage()
+      ).parseAccounts();
+      assertEquals(given, added[0].publicKey());
+      assertEquals(expected, roles(added));
+
+      final var transaction = sources[0].prototypeTransaction()
+          .addInstructions(sources[1].parseInstructions(sources[1].parseAccounts()))
+          .feePayer(given)
+          .createTransaction();
+      assertEquals(given, transaction.feePayer().publicKey());
+      final var built = TransactionSkeleton.deserializeSkeleton(transaction.serialized());
+      final var builtAccounts = built.parseAccounts();
+      assertEquals(given, builtAccounts[0].publicKey());
+      assertEquals(expected, roles(builtAccounts));
+      assertEquals(named(instructions), named(built.parseInstructions(builtAccounts)));
+
+      // A derived transaction is built again from the same instructions.
+      final var derived = transaction.appendIx(instruction(createRead(destination)));
+      assertEquals(given, derived.feePayer().publicKey());
+      final var rebuilt = TransactionSkeleton.deserializeSkeleton(derived.serialized()).parseAccounts();
+      assertEquals(given, rebuilt[0].publicKey());
+      assertEquals(expected, roles(rebuilt));
+    }
+  }
+
   @Test
   void anAddedAccountIsListedWithItsRolesAndThoseTheInstructionsGiveIt() {
     final var unnamedSigner = key(3);

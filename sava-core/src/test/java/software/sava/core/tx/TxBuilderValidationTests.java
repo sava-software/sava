@@ -414,6 +414,26 @@ final class TxBuilderValidationTests {
     assertEquals(2, tx.numSigners());
   }
 
+  /// An account that an instruction flags does not stand in for the builder's fee payer either. A
+  /// fee payer given as a meta without the flag is refused, where the flagged account used to take
+  /// index 0 and pay.
+  @Test
+  void testAFlaggedInstructionAccountDoesNotReplaceTheBuildersFeePayer() {
+    final var ix = Instruction.createInstruction(
+        SolanaAccounts.MAIN_NET.systemProgram(),
+        List.of(AccountMeta.createFeePayer(newKey())),
+        new byte[]{1}
+    );
+    final var builder = TxBuilder.createBuilder()
+        .feePayer(AccountMeta.createWritableSigner(newKey()))
+        .addInstruction(ix);
+    final var thrown = assertThrows(IllegalStateException.class, builder::createTransaction);
+    assertTrue(
+        thrown.getMessage().contains("Fee payer must be the first account"),
+        thrown.getMessage()
+    );
+  }
+
   /// The LegacyHeader's `numReadonlySignedAccounts` field, which only a read only signer that is
   /// not the fee payer can move off 0. It must count up: counting down writes 0xFF into a u8 field
   /// and declares 255 read only signed accounts.
