@@ -228,13 +228,9 @@ the policy scopes it to `jetty-bom` and `jetty-ee11-bom` only.
    trusts on corroboration alone, and writes `build/reports/verification/key-status.tsv`.
    A revoked key that any rule still trusts, a key a server left undecided, or a
    gradle/gradle policy that could not be fetched or read fails it. An expired
-   key, a key no server holds, an expired or revoked signing subkey of a current
-   key, a key whose expiry no server copy tells, and a withdrawn corroboration
-   warn. Gradle itself checks neither expiry nor revocation, which is
-   why the task exists. A subkey warning concerns the publisher's key only: a rule that names
-   the primary does not trust that subkey's signatures, so the build refuses them (the
-   controls below exercise a current subkey; by Gradle's source a subkey's state does not
-   enter that check). The release checklist runs it beside `hardeningCertify`.
+   key, a key no server holds, a key whose expiry no server copy tells, and a withdrawn
+   corroboration warn. Gradle itself checks neither expiry nor revocation, which is
+   why the task exists. The release checklist runs it beside `hardeningCertify`.
 
 No step needs the IDE: no IntelliJ sync is owed after a policy change, and a session does
 not ask for one. A sync resolves through the same policy, so it can refuse an artifact and

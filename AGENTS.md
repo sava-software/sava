@@ -256,7 +256,7 @@ The failure modes here are ones that look like success:
   shell discarded it.
 - **`MINION_DIED`, worker `EOFException` and `RUN_ERROR` are not results.** Before any
   re-run, follow sava-build's `HARDENING.md`, "Invalid execution outcomes are not mutation
-  results" and "On macOS the plugin repeats one shape, once", at the pinned tag.
+  results", at the pinned tag.
 
 ## Keeping this file honest
 
