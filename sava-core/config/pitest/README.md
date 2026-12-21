@@ -446,7 +446,7 @@ discriminator stops requiring `data[1] != 0`.
 64-byte signature: `V1Transaction.isV1` requires `data[1] != 0`, and
 `deserialize` additionally rejects `num_readonly_signed >= num_required_signatures`,
 so `signaturesOffset = data.length - numSignatures * 64 <= data.length - 64 < data.length`.
-Three acceptances rest on it, and each is invalidated if a v1 message can carry
+These acceptances rest on it, and each is invalidated if a v1 message can carry
 zero signatures:
 
 - baseline label `# a v1 buffer always carries signatures`:
@@ -460,17 +460,6 @@ zero signatures:
   and `aPayloadTruncatedInsideTheInstructionHeadersIsDiagnosed`.
 - the `RemoveConditionalMutator_ORDER_IF` sibling on the same condition, under
   `# redundant guard operand` (argued with that family below).
-- baseline label `# malformed message still rejected`:
-  `V1TransactionSkeleton.messageEnd`, `ConditionalsBoundaryMutator` on the
-  header-block bound, also `>` → `>=`, but this helper reads untrusted raw
-  bytes. A malformed buffer can end exactly at its header-block end. The
-  original returns an end at or beyond the buffer length; the mutant returns
-  `-1`. `requireSignatureBlockOffset` rejects both because neither can equal
-  the implied signature offset, which is below the buffer length for a nonzero
-  signature count. The diagnostic's rendered message-end offset differs, while
-  the documented `IllegalArgumentException` rejection and every valid
-  transaction's result are unchanged. This acceptance covers that
-  diagnostic-only difference; it does not claim the boundary is unreachable.
 
 ### Fee conversion and compound guards
 
@@ -532,9 +521,17 @@ reaches the identical result:
   `PublicKey[]` where the guard returns the shared
   `BaseTransactionSkeleton.NO_TABLES`. Both expose zero loaded accounts and the
   same remaining transaction fields; the constant avoids allocation.
+- `V2TransactionSkeleton.prototypeBuilder`, `RemoveConditionalMutator_EQUAL_IF`,
+  on `scheme != SignatureScheme.ED25519`: forced true, an Ed25519 entry also
+  gets a `SignerKey`, which `V2TxBuilder.signerKey` drops. The reads that make
+  it, of the signer's address and its entry's bump, stay inside the buffer: each
+  signer has an entry of at least 65 bytes after the message. Only the
+  allocation differs.
 
-Invalidated if the one-element copy can target a different slot, or a caller
-can tell `NO_TABLES` from a fresh empty array. The singleton-null case in
+Invalidated if the one-element copy can target a different slot, a caller
+can tell `NO_TABLES` from a fresh empty array, `V2TxBuilder.signerKey` keeps
+or refuses an Ed25519 key, `SignerKey.view` refuses one, or its reads can leave
+the buffer. The singleton-null case in
 `InstructionRecord.extraAccounts` is not accepted (see History).
 
 **No-op displacement boundaries** — baseline label `# displacement boundary`:
