@@ -20,7 +20,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -127,9 +126,8 @@ final class LegacyMessageConformanceTests {
           .map(Signer::createFromPrivateKey)
           .toList();
 
-      // A List normally selects the published positional overload. The Collection cast selects
-      // the existing by-key contract that mirrors VersionedTransaction::try_new.
-      transaction.sign((Collection<Signer>) signers);
+      // By key, which mirrors VersionedTransaction::try_new.
+      transaction.sign(signers);
 
       final byte[] serialized = transaction.serialized();
       final int signatureOffset = CompactU16Encoding.getByteLen(serialized, 0);
@@ -159,7 +157,6 @@ final class LegacyMessageConformanceTests {
   }
 
   @Test
-  @SuppressWarnings("removal") // Pins the published static helper's permissive byte-oriented contract.
   void v0WithoutLookupsRecordsTheSignatureBoundaryWithoutBlockingConstruction() throws IOException {
     final var vectors = loadFixture().vectors();
     final var accepted = vectors.stream()
@@ -226,7 +223,7 @@ final class LegacyMessageConformanceTests {
     // disagreeing with the caller cannot relocate the message and write a signature over it.
     output[0] = (byte) 128;
     assertDoesNotThrow(
-        () -> Transaction.sign(java.util.Collections.nCopies(128, signer), output),
+        () -> Transaction.signInOrder(java.util.Collections.nCopies(128, signer), output),
         "the static signing helper retains its permissive byte-oriented contract"
     );
     assertEquals((byte) 0x80, output[0]);

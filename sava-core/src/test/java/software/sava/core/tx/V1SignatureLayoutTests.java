@@ -4,9 +4,7 @@ import org.junit.jupiter.api.Test;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.Signer;
 import software.sava.core.accounts.SolanaAccounts;
-import software.sava.core.accounts.lookup.AddressLookupTable;
 import software.sava.core.accounts.meta.AccountMeta;
-import software.sava.core.accounts.meta.LookupTableAccountMeta;
 import software.sava.core.encoding.Base58;
 
 import java.util.Arrays;
@@ -88,12 +86,9 @@ final class V1SignatureLayoutTests {
   /// Every `createTransaction` overload funnels through
   /// `V1TransactionSkeleton#createTransaction(List)`, which is the only guarded one, so all of them
   /// must reject a payload whose length does not corroborate the parsed message end.
-  @SuppressWarnings("removal") // Every published factory must keep the layout guard.
   private static void assertEveryV1MutableCreationRejects(final TransactionSkeleton skeleton) {
     final byte[] before = skeleton.data().clone();
     final var accounts = skeleton.parseAccounts();
-    final var instructions = Arrays.asList(skeleton.parseInstructions(accounts));
-    final var instructionArray = instructions.toArray(Instruction[]::new);
     final var expectedMessage = expectedLayoutMessage(skeleton);
 
     final var thrown = assertThrowsExactly(IllegalStateException.class, skeleton::createTransaction);
@@ -101,44 +96,7 @@ final class V1SignatureLayoutTests {
 
     assertEquals(expectedMessage, assertThrowsExactly(
         IllegalStateException.class,
-        () -> skeleton.createTransaction(instructions)
-    ).getMessage());
-    assertEquals(expectedMessage, assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction(instructionArray)
-    ).getMessage());
-    assertEquals(expectedMessage, assertThrowsExactly(
-        IllegalStateException.class,
         () -> skeleton.createTransaction(accounts)
-    ).getMessage());
-    assertEquals(expectedMessage, assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction((AddressLookupTable) null)
-    ).getMessage());
-    assertEquals(expectedMessage, assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction(new LookupTableAccountMeta[0])
-    ).getMessage());
-    assertEquals(expectedMessage, assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction(instructions, (AddressLookupTable) null)
-    ).getMessage());
-    assertEquals(expectedMessage, assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction(instructions, new LookupTableAccountMeta[0])
-    ).getMessage());
-    // The remaining deprecated convenience overloads delegate to the same guarded method.
-    assertEquals(expectedMessage, assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction(instructionArray, (AddressLookupTable) null)
-    ).getMessage());
-    assertEquals(expectedMessage, assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction(accounts, (AddressLookupTable) null)
-    ).getMessage());
-    assertEquals(expectedMessage, assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction(accounts, new LookupTableAccountMeta[0])
     ).getMessage());
 
     assertArrayEquals(before, skeleton.data(), "a rejected conversion must not mutate the parsed bytes");
@@ -262,57 +220,30 @@ final class V1SignatureLayoutTests {
     );
   }
 
-  /// `signaturesOffset()` bounds the fixed-width header block before walking it, because
-  /// `serializedInstructionsLength()` reads three bytes per header that `deserialize` never touched.
-  /// A payload truncated *inside* the header block must therefore still produce the documented
-  /// `IllegalStateException` rather than the `ArrayIndexOutOfBoundsException` the bare walk raises.
-  /// Every other rejection test truncates in the payload region, which never reaches this branch.
+  /// A payload truncated *inside* the header block does not parse: the reader takes every
+  /// instruction's lengths from its header while it parses.
   @Test
-  @SuppressWarnings("removal") // Reaches the layout guard without parsing instructions first.
-  void aPayloadTruncatedInsideTheInstructionHeadersIsDiagnosed() {
+  void aPayloadTruncatedInsideTheInstructionHeadersDoesNotParse() {
     final var feePayer = signer(11);
     final var signerB = signer(22);
 
     final byte[] signable = createV1Transaction(feePayer, signerB).serialized();
     final var whole = TransactionSkeleton.deserializeSkeleton(signable);
-    final int instructionsOffset = whole.instructionsOffset();
     final int numInstructions = whole.numInstructions();
-    final int headerBlockEnd = instructionsOffset + (numInstructions * 4);
+    final int headerBlockEnd = whole.instructionsOffset() + (numInstructions * 4);
     assertTrue(numInstructions > 0 && headerBlockEnd < signable.length, "fixture must have headers");
 
-    // Cut one byte short of the end of the header block: deserialize only reads header byte 0, so
-    // it still succeeds, and the guard is the only thing standing between the caller and an AIOOBE.
-    final byte[] truncated = Arrays.copyOfRange(signable, 0, headerBlockEnd - 1);
-    final var skeleton = TransactionSkeleton.deserializeSkeleton(truncated);
-    assertInstanceOf(V1TransactionSkeleton.class, skeleton);
-
-    final var expected = String.format(
-        "A v1 message of %d bytes cannot hold %d instruction headers and %d signature slots.",
-        truncated.length, numInstructions, 2
+    assertInstanceOf(
+        V1TransactionSkeleton.class,
+        TransactionSkeleton.deserializeSkeleton(Arrays.copyOfRange(signable, 0, headerBlockEnd))
     );
-    assertEquals(expected, assertThrowsExactly(IllegalStateException.class, skeleton::id).getMessage());
-    assertEquals(expected, assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction(List.<Instruction>of())
-    ).getMessage());
-
-    // The bare walk, without the bound, is what the guard replaces.
-    assertThrowsExactly(ArrayIndexOutOfBoundsException.class, skeleton::serializedInstructionsLength);
-    // ...and it is why the guard only helps the entry points that reach it WITHOUT parsing: id(),
-    // createTransaction(List), createTransaction(Instruction[]) and the lookup-table overloads that
-    // are handed instructions. The parse-first overloads — createTransaction(),
-    // createTransaction(AccountMeta[]), createTransaction(AddressLookupTable),
-    // createTransaction(LookupTableAccountMeta[]) — walk the truncated headers to build their
-    // instructions before they ever reach the guard. Pinned so the split is deliberate: bounding
-    // every public view is the separate, main-inherited concern that
-    // TransactionSkeletonImpl.serializedInstructionsLength shares.
-    assertThrowsExactly(ArrayIndexOutOfBoundsException.class, skeleton::createTransaction);
+    final byte[] truncated = Arrays.copyOfRange(signable, 0, headerBlockEnd - 1);
+    assertThrowsExactly(ArrayIndexOutOfBoundsException.class, () -> TransactionSkeleton.deserializeSkeleton(truncated));
   }
 
-  /// The lower half of the same guard: a buffer whose declared signature block starts before the
-  /// header block even ends is rejected by the `signaturesOffset < headerBlockEnd` arm.
+  /// A buffer whose declared signature block starts before the header block even ends is rejected
+  /// by the `signaturesOffset < headerBlockEnd` arm of the layout guard.
   @Test
-  @SuppressWarnings("removal") // Reaches the layout guard without parsing instructions first.
   void aSignatureBlockOverlappingTheInstructionHeadersIsDiagnosed() {
     final var feePayer = signer(11);
     final var signerB = signer(22);
@@ -326,16 +257,12 @@ final class V1SignatureLayoutTests {
     final byte[] truncated = Arrays.copyOfRange(signable, 0, headerBlockEnd + (2 * SIGNATURE_LENGTH) - 1);
     final var skeleton = TransactionSkeleton.deserializeSkeleton(truncated);
 
-    assertEquals(
-        String.format(
-            "A v1 message of %d bytes cannot hold %d instruction headers and %d signature slots.",
-            truncated.length, numInstructions, 2
-        ),
-        assertThrowsExactly(
-            IllegalStateException.class,
-            () -> skeleton.createTransaction(List.<Instruction>of())
-        ).getMessage()
+    final var expected = String.format(
+        "A v1 message of %d bytes cannot hold %d instruction headers and %d signature slots.",
+        truncated.length, numInstructions, 2
     );
+    assertEquals(expected, assertThrowsExactly(IllegalStateException.class, skeleton::id).getMessage());
+    assertEquals(expected, assertThrowsExactly(IllegalStateException.class, skeleton::createTransaction).getMessage());
   }
 
   /// The exact boundary of the header-block bound: a transaction whose instructions carry no
@@ -343,7 +270,6 @@ final class V1SignatureLayoutTests {
   /// `headerBlockEnd`. The guard uses `<`, and this pins that it must stay `<` — widening it to
   /// `<=` would reject a legal, minimal transaction.
   @Test
-  @SuppressWarnings("removal") // Reaches the layout guard without parsing instructions first.
   void aTransactionWhoseInstructionsHaveNoAccountsOrDataSitsExactlyOnTheHeaderBound() {
     final var feePayer = signer(11);
     final var tx = TxBuilder.createBuilder()
@@ -362,7 +288,7 @@ final class V1SignatureLayoutTests {
 
     // Both guarded entry points, and the raw-byte one, must accept it.
     assertDoesNotThrow(skeleton::id);
-    assertDoesNotThrow(() -> skeleton.createTransaction(List.<Instruction>of()));
+    assertDoesNotThrow(() -> skeleton.createTransaction());
     tx.sign(feePayer);
     assertDoesNotThrow(() -> Transaction.getBase58Id(data));
   }
@@ -608,10 +534,10 @@ final class V1SignatureLayoutTests {
   }
 
   // ---------------------------------------------------------------------------------------------
-  // FIX 2: Transaction#sign(SequencedCollection, byte[]) — the v1 branch
+  // FIX 2: Transaction#signInOrder(SequencedCollection, byte[]) — the v1 branch
   // ---------------------------------------------------------------------------------------------
 
-  /// Pins `Transaction#sign(SequencedCollection, byte[])`'s v1 branch:
+  /// Pins `Transaction#signInOrder(SequencedCollection, byte[])`'s v1 branch:
   /// `final int numRequiredSignatures = out[1] & 0xFF;` plus the
   /// `if (numSigners != numRequiredSignatures) throw new IllegalArgumentException(...)` guard.
   ///
@@ -619,10 +545,8 @@ final class V1SignatureLayoutTests {
   /// offset sits inside the appended signature block, so the message span signed includes an empty
   /// signature slot and the one signature produced lands in the wrong slot. The second half of this
   /// test replays that pre-fix arithmetic through the public low-level
-  /// `Transaction#sign(SequencedCollection, byte[], int, int, int)` overload, which is literally
-  /// the call the v1 branch makes.
+  /// `Transaction#signInOrder(SequencedCollection, byte[], int, int, int)` overload.
   @Test
-  @SuppressWarnings("removal") // Pins the published helper and replays its former offset calculation.
   void staticSignRejectsTooFewSignersForAV1Payload() {
     final var feePayer = signer(11);
     final var signerB = signer(22);
@@ -634,7 +558,7 @@ final class V1SignatureLayoutTests {
     final var tooFew = List.of(feePayer);
     final var thrown = assertThrowsExactly(
         IllegalArgumentException.class,
-        () -> Transaction.sign(tooFew, data)
+        () -> Transaction.signInOrder(tooFew, data)
     );
     assertEquals("Expected 2 signers, only passed 1.", thrown.getMessage());
     assertArrayEquals(before, data, "a rejected signing must not mutate a single byte");
@@ -644,7 +568,7 @@ final class V1SignatureLayoutTests {
     assertEquals(messageEnd + SIGNATURE_LENGTH, preFixSigOffset);
 
     final byte[] preFixBuffer = data.clone();
-    Transaction.sign(tooFew, preFixBuffer, 0, preFixSigOffset, preFixSigOffset);
+    Transaction.signInOrder(tooFew, preFixBuffer, 0, preFixSigOffset, preFixSigOffset);
     // The fee payer's slot is still empty and the signature went into the second slot, over a
     // message span that wrongly included the first, empty, signature slot.
     assertArrayEquals(
@@ -669,7 +593,6 @@ final class V1SignatureLayoutTests {
   /// pre-fix boundary `out.length - signers.size() * 64` lands 64 bytes inside the message, so the
   /// signatures were written straight over the tail of the instruction payloads.
   @Test
-  @SuppressWarnings("removal") // Pins the published helper and replays its former offset calculation.
   void staticSignRejectsTooManySignersForAV1Payload() {
     final var feePayer = signer(11);
     final var signerB = signer(22);
@@ -682,7 +605,7 @@ final class V1SignatureLayoutTests {
     final var tooMany = List.of(feePayer, signerB, signerC);
     final var thrown = assertThrowsExactly(
         IllegalArgumentException.class,
-        () -> Transaction.sign(tooMany, data)
+        () -> Transaction.signInOrder(tooMany, data)
     );
     assertEquals("Expected 2 signers, only passed 3.", thrown.getMessage());
     assertArrayEquals(before, data, "a rejected signing must not mutate a single byte");
@@ -695,7 +618,7 @@ final class V1SignatureLayoutTests {
     );
 
     final byte[] preFixBuffer = data.clone();
-    Transaction.sign(tooMany, preFixBuffer, 0, preFixSigOffset, preFixSigOffset);
+    Transaction.signInOrder(tooMany, preFixBuffer, 0, preFixSigOffset, preFixSigOffset);
     assertFalse(
         Arrays.equals(before, 0, messageEnd, preFixBuffer, 0, messageEnd),
         "the pre-fix layout writes signature bytes over the tail of the message"
@@ -705,7 +628,6 @@ final class V1SignatureLayoutTests {
   /// Pins that the header-derived boundary is the same one the instance API uses, so the added
   /// validation did not change the signing behaviour for a correctly-sized collection.
   @Test
-  @SuppressWarnings("removal") // Compares the published static and instance positional paths.
   void staticSignWithTheRequiredSignerCountMatchesTheInstanceApi() {
     final var feePayer = signer(11);
     final var signerB = signer(22);
@@ -715,8 +637,8 @@ final class V1SignatureLayoutTests {
     final byte[] staticData = createV1Transaction(feePayer, signerB).serialized();
     assertArrayEquals(instanceTx.serialized(), staticData, "both fixtures start byte identical");
 
-    instanceTx.sign(signers);
-    Transaction.sign(signers, staticData);
+    instanceTx.signInOrder(signers);
+    Transaction.signInOrder(signers, staticData);
     assertArrayEquals(instanceTx.serialized(), staticData);
 
     final int messageEnd = staticData.length - (2 * SIGNATURE_LENGTH);
@@ -730,7 +652,7 @@ final class V1SignatureLayoutTests {
     ));
   }
 
-  /// Pins the untouched legacy branch of `Transaction#sign(SequencedCollection, byte[])`:
+  /// Pins the untouched legacy branch of `Transaction#signInOrder(SequencedCollection, byte[])`:
   /// `out[0] = (byte) numSigners; final int sigLen = 1 + (numSigners * SIGNATURE_LENGTH);`.
   ///
   /// A legacy message carries its signature count as the first byte and its signatures *before* the
@@ -749,7 +671,6 @@ final class V1SignatureLayoutTests {
   /// prefix past the real message start and wrote signature bytes over the header. Neither reaches a
   /// write now, so the payload is asserted byte-identical after the refusal.
   @Test
-  @SuppressWarnings("removal") // Pins the published helper's legacy layout and refusal behavior.
   void staticSignLegacyBranchMatchesTheHeaderOrRefuses() {
     final var feePayer = signer(11);
     final var signerB = signer(22);
@@ -763,7 +684,7 @@ final class V1SignatureLayoutTests {
     final int messageOffset = 1 + (2 * SIGNATURE_LENGTH);
 
     final byte[] data = unsigned.clone();
-    Transaction.sign(List.of(feePayer, signerB), data);
+    Transaction.signInOrder(List.of(feePayer, signerB), data);
     assertEquals(2, data[0], "the count byte is written from the collection");
     assertArrayEquals(
         Arrays.copyOfRange(unsigned, messageOffset, unsigned.length),
@@ -788,7 +709,7 @@ final class V1SignatureLayoutTests {
       final byte[] refused = unsigned.clone();
       assertEquals(
           String.format("Expected 2 signers, only passed %d.", mismatched.size()),
-          assertThrows(IllegalArgumentException.class, () -> Transaction.sign(mismatched, refused)).getMessage()
+          assertThrows(IllegalArgumentException.class, () -> Transaction.signInOrder(mismatched, refused)).getMessage()
       );
       assertArrayEquals(unsigned, refused, "a refused payload is left untouched");
     }

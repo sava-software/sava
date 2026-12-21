@@ -317,16 +317,12 @@ final class TransactionSerializationTests {
     assertEquals(43, v1Tx.numAccounts());
     assertFalse(v1Tx.exceedsAccountLimit());
 
-    // the skeleton's table-aware createTransaction overloads must land on the same
+    // wrapping the skeleton with its resolved accounts must land on the same
     // transaction as building it by hand from the parsed instructions
-    final var fromTableMetas = skeleton.createTransaction(lookupTableMetas);
-    assertEquals(feePayer.publicKey(), fromTableMetas.feePayer().publicKey());
-    assertEquals(transaction.instructions(), fromTableMetas.instructions());
-    assertArrayEquals(skeleton.data(), fromTableMetas.serialized());
-    assertArrayEquals(
-        fromTableMetas.serialized(),
-        skeleton.createTransaction(accountMetas, lookupTableMetas).serialized()
-    );
+    final var wrapped = skeleton.createTransaction(skeleton.parseAccounts(lookupTableMap.values().stream()));
+    assertEquals(feePayer.publicKey(), wrapped.feePayer().publicKey());
+    assertEquals(transaction.instructions(), wrapped.instructions());
+    assertArrayEquals(skeleton.data(), wrapped.serialized());
 
     final var instructions2 = transaction.instructions();
     assertEquals(instructions.length, instructions2.size());
@@ -2048,7 +2044,6 @@ final class TransactionSerializationTests {
   }
 
   @Test
-  @SuppressWarnings("removal") // Pins both serialized layouts through the published static helper.
   void testStaticSignSigners() {
     final var signerA = nextSigner();
     final var signerB = nextSigner();
@@ -2067,7 +2062,7 @@ final class TransactionSerializationTests {
     assertEquals(2, legacyTx.numSigners());
     assertNotEquals(1, legacyTx.version());
     final byte[] legacyData = legacyTx.serialized();
-    Transaction.sign(signers, legacyData);
+    Transaction.signInOrder(signers, legacyData);
     assertEquals(2, legacyData[0]);
     final int legacyMsgOffset = 1 + (2 * Transaction.SIGNATURE_LENGTH);
     final int legacyMsgLen = legacyData.length - legacyMsgOffset;
@@ -2086,7 +2081,7 @@ final class TransactionSerializationTests {
     assertEquals(1, v1Tx.version());
     assertInstanceOf(V1Transaction.class, v1Tx);
     final byte[] v1Data = v1Tx.serialized();
-    Transaction.sign(signers, v1Data);
+    Transaction.signInOrder(signers, v1Data);
     final int v1SigOffset = v1Data.length - (2 * Transaction.SIGNATURE_LENGTH);
     assertTrue(signerA.publicKey().verifySignature(
         v1Data, 0, v1SigOffset,

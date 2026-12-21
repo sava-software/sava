@@ -197,10 +197,9 @@ final class V1ConfigValueTests {
     assertTrue(accounts[firstProgramIndex].invoked());
   }
 
-  /// Pins the three `V1TransactionSkeleton` lookup-table `createTransaction` overrides and its
-  /// `parseAccounts(Map)` override, all of which discard the lookup metadata a v1 message cannot
-  /// carry and delegate to the plain view. The existing suite only reaches them over payloads whose
-  /// signature layout is rejected, so the delegating `return` statements themselves never ran.
+  /// Pins the `V1TransactionSkeleton` `parseAccounts` overrides that take lookup tables, which
+  /// discard what a v1 message cannot carry and delegate to the plain view, and that wrapping the
+  /// skeleton with either view gives a v1 transaction over the parsed bytes.
   @Test
   void lookupTableOverloadsDelegateToTheV1Views() {
     final var feePayer = key(71);
@@ -208,7 +207,6 @@ final class V1ConfigValueTests {
 
     final var skeleton = TransactionSkeleton.deserializeSkeleton(data);
     final var accounts = skeleton.parseAccounts();
-    final var instructions = List.of(skeleton.parseInstructions(accounts));
     final var noTables = new LookupTableAccountMeta[0];
 
     // parseAccounts(Map) returns the same accounts as the no-argument view, not null and not an
@@ -218,13 +216,13 @@ final class V1ConfigValueTests {
     assertNotSame(accounts, mapAccounts);
     assertArrayEquals(accounts, mapAccounts);
     assertEquals(3, mapAccounts.length);
+    assertArrayEquals(accounts, skeleton.parseAccounts((AddressLookupTable) null));
     // The Stream overload funnels through the same Map overload.
     assertArrayEquals(accounts, skeleton.parseAccounts(Arrays.stream(noTables).map(LookupTableAccountMeta::lookupTable)));
 
     final List<Transaction> created = List.of(
-        skeleton.createTransaction(noTables),
-        skeleton.createTransaction(instructions, (AddressLookupTable) null),
-        skeleton.createTransaction(instructions, noTables)
+        skeleton.createTransaction(),
+        skeleton.createTransaction(mapAccounts)
     );
     for (final var transaction : created) {
       assertNotNull(transaction);

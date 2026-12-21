@@ -1,6 +1,7 @@
 package software.sava.core.tx;
 
 import software.sava.core.accounts.PublicKey;
+import software.sava.core.accounts.Signer;
 import software.sava.core.accounts.SolanaAccounts;
 import software.sava.core.accounts.meta.AccountMeta;
 import software.sava.core.encoding.ByteUtil;
@@ -10,7 +11,7 @@ import java.util.function.BiFunction;
 
 import static software.sava.core.accounts.lookup.AccountIndexLookupTableEntry.indexOfOrThrow;
 
-final class TxBuilderImpl implements TxBuilder {
+sealed class TxBuilderImpl implements TxBuilder permits V2TxBuilder {
 
   static final BiFunction<AccountMeta, AccountMeta, AccountMeta> MERGE_ACCOUNT_META = (prev, add) -> prev == null ? add : prev.merge(add);
 
@@ -34,6 +35,7 @@ final class TxBuilderImpl implements TxBuilder {
 
   static final int MAX_SERIALIZED_LENGTH_LEGACY = 1_232;
   static final int MAX_SERIALIZED_LENGTH_V1 = 4_096;
+  static final int MAX_SERIALIZED_LENGTH_V2 = 8_192;
   // SIMD-0385 Transaction V1 format.
   // The version byte that distinguishes a v1 transaction from the legacy and v0 formats.
   static final byte V1_VERSION_BYTE = (byte) 129;
@@ -67,7 +69,7 @@ final class TxBuilderImpl implements TxBuilder {
 
   private boolean strict;
   private AccountMeta feePayer;
-  private List<Instruction> instructions;
+  List<Instruction> instructions;
   private long priorityFeeLamports;
   private int computeUnitLimit;
   private int accountDataSizeLimit;
@@ -94,6 +96,29 @@ final class TxBuilderImpl implements TxBuilder {
   @Override
   public void strict(final boolean strict) {
     this.strict = strict;
+  }
+
+  @Override
+  public TxBuilder signerKey(final SignerKey key) {
+    if (key.scheme() != SignatureScheme.ED25519) {
+      throw new IllegalStateException(
+          "A v1 transaction has no typed signers; build a v2 transaction with TxBuilder.createV2Builder()."
+      );
+    }
+    return this;
+  }
+
+  @Override
+  public final TxBuilder signer(final Signer signer) {
+    return signerKey(signer.key());
+  }
+
+  @Override
+  public final TxBuilder signers(final Collection<? extends Signer> signers) {
+    for (final var signer : signers) {
+      signer(signer);
+    }
+    return this;
   }
 
   @Override
@@ -246,7 +271,7 @@ final class TxBuilderImpl implements TxBuilder {
       if (numInstructions == 0) {
         throw new IllegalArgumentException("No instructions provided");
       } else if (numInstructions > MAX_V1_INSTRUCTIONS) {
-        throw new IllegalStateException("A v1 transaction may not reference more than " + MAX_V1_INSTRUCTIONS + " instructions.");
+        throw refused("reference more than " + MAX_V1_INSTRUCTIONS + " instructions.");
       }
     } else if (numInstructions > MAX_ENCODABLE_V1_INSTRUCTIONS) {
       throw new IllegalStateException("A v1 NumInstructions field cannot encode more than " + MAX_ENCODABLE_V1_INSTRUCTIONS + " instructions.");
@@ -259,7 +284,7 @@ final class TxBuilderImpl implements TxBuilder {
     final int numAccounts = sortedAccounts.length;
     if (strict) {
       if (numAccounts > MAX_V1_ACCOUNTS) {
-        throw new IllegalStateException("A v1 transaction may not reference more than " + MAX_V1_ACCOUNTS + " accounts.");
+        throw refused("reference more than " + MAX_V1_ACCOUNTS + " accounts.");
       }
     } else if (numAccounts > MAX_ENCODABLE_V1_ACCOUNTS) {
       throw new IllegalStateException("A v1 NumAddresses field cannot encode more than " + MAX_ENCODABLE_V1_ACCOUNTS + " accounts.");
@@ -285,7 +310,7 @@ final class TxBuilderImpl implements TxBuilder {
       }
     }
     if (strict && numRequiredSignatures > MAX_V1_SIGNATURES) {
-      throw new IllegalStateException("A v1 transaction may not require more than " + MAX_V1_SIGNATURES + " signatures.");
+      throw refused("require more than " + MAX_V1_SIGNATURES + " signatures.");
     }
     for (; a < numAccounts; ++a) {
       final var account = sortedAccounts[a];
@@ -295,9 +320,33 @@ final class TxBuilderImpl implements TxBuilder {
     }
     final int numReadonlyUnsignedAccounts = sortedAccounts.length - a;
 
+    return writeTransaction(
+        feePayer, sortedAccounts, numRequiredSignatures, numReadonlySignedAccounts, numReadonlyUnsignedAccounts,
+        instructionPayloadLength
+    );
+  }
+
+  byte versionByte() {
+    return V1_VERSION_BYTE;
+  }
+
+  private IllegalStateException refused(final String limit) {
+    return new IllegalStateException("A v" + (versionByte() & 0x7F) + " transaction may not " + limit);
+  }
+
+  int maxSerializedLength() {
+    return MAX_SERIALIZED_LENGTH_V1;
+  }
+
+  Transaction writeTransaction(final AccountMeta feePayer,
+                               final AccountMeta[] sortedAccounts,
+                               final int numRequiredSignatures,
+                               final int numReadonlySignedAccounts,
+                               final int numReadonlyUnsignedAccounts,
+                               final int instructionPayloadLength) {
     final byte[] out = serialize(
         sortedAccounts, numRequiredSignatures, numReadonlySignedAccounts, numReadonlyUnsignedAccounts,
-        instructionPayloadLength, true
+        instructionPayloadLength, numRequiredSignatures << 6
     );
     return new V1Transaction(
         feePayer,
@@ -307,12 +356,12 @@ final class TxBuilderImpl implements TxBuilder {
     );
   }
 
-  private byte[] serialize(final AccountMeta[] sortedAccounts,
-                           final int numRequiredSignatures,
-                           final int numReadonlySignedAccounts,
-                           final int numReadonlyUnsignedAccounts,
-                           final int instructionPayloadLength,
-                           final boolean signatureSlots) {
+  final byte[] serialize(final AccountMeta[] sortedAccounts,
+                         final int numRequiredSignatures,
+                         final int numReadonlySignedAccounts,
+                         final int numReadonlyUnsignedAccounts,
+                         final int instructionPayloadLength,
+                         final int signaturesLength) {
     final int numInstructions = instructions.size();
     final int numAccounts = sortedAccounts.length;
 
@@ -340,19 +389,19 @@ final class TxBuilderImpl implements TxBuilder {
         + (Integer.bitCount(configMask) << 2) // ConfigValues, 4 bytes per set TransactionConfigMask bit.
         + (numInstructions * V1_INSTRUCTION_HEADER_LENGTH) // InstructionHeaders
         + instructionPayloadLength; // InstructionPayloads
-    final int bufferSize = messageLength + (numRequiredSignatures << 6);
+    final int bufferSize = messageLength + signaturesLength;
     // This bound is policy, not encodability — it is gated on `strict`, so it cannot be what keeps
     // instruction data lengths inside the u16 header field. That is checked where the field is
     // written.
-    if (strict && bufferSize > MAX_SERIALIZED_LENGTH_V1) {
-      throw new IllegalStateException("A v1 transaction may not exceed " + MAX_SERIALIZED_LENGTH_V1 + " bytes.");
+    if (strict && bufferSize > maxSerializedLength()) {
+      throw refused("exceed " + maxSerializedLength() + " bytes.");
     }
 
-    final byte[] out = new byte[signatureSlots ? bufferSize : messageLength];
+    final byte[] out = new byte[bufferSize];
 
     int i = 0;
     // VersionByte
-    out[i++] = V1_VERSION_BYTE;
+    out[i++] = versionByte();
 
     // LegacyHeader
     out[i++] = (byte) numRequiredSignatures;
@@ -481,7 +530,7 @@ final class TxBuilderImpl implements TxBuilder {
 
     return serialize(
         orderedAccounts, numRequiredSignatures, numReadonlySignedAccounts, numReadonlyUnsignedAccounts,
-        instructionPayloadLength, false
+        instructionPayloadLength, 0
     );
   }
 

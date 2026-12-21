@@ -11,7 +11,7 @@ import java.util.List;
 import static software.sava.core.tx.TransactionRecord.NO_TABLES;
 import static software.sava.core.tx.V1TransactionSkeleton.*;
 
-final class V1Transaction extends BaseTransaction {
+sealed class V1Transaction extends BaseTransaction permits V2Transaction {
 
   private final int signaturesOffset;
 
@@ -73,9 +73,13 @@ final class V1Transaction extends BaseTransaction {
   protected void recordNumSignatures(final int numSignatures) {
   }
 
+  TxBuilder createBuilder() {
+    return TxBuilder.createBuilder();
+  }
+
   @Override
   protected Transaction createTransaction(final List<Instruction> instructions) {
-    final var builder = TxBuilder.createBuilder()
+    final var builder = createBuilder()
         .feePayer(feePayer)
         .addInstructions(instructions);
     // Carry over the ConfigValues so that derived transactions preserve the fee and resource

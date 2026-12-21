@@ -10,7 +10,10 @@ import software.sava.core.encoding.Base58;
 import software.sava.core.encoding.ByteUtil;
 
 import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.Signature;
+import java.security.spec.EdECPrivateKeySpec;
+import java.security.spec.NamedParameterSpec;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
@@ -97,20 +100,40 @@ final class NamedTransactionSigningTests {
   }
 
   @Test
+  void aListPassedToSignSignsByKey() {
+    for (final int version : new int[]{-128, 0, 1}) {
+      final var feePayer = signer(11);
+      final var authority = signer(22);
+      final var inOrder = transaction(version, feePayer, authority);
+      inOrder.sign(List.of(feePayer, authority));
+      final var reversed = transaction(version, feePayer, authority);
+      reversed.sign(List.of(authority, feePayer));
+
+      assertArrayEquals(inOrder.serialized(), reversed.serialized(), "version " + version);
+      assertSignedBy(reversed, List.of(feePayer, authority));
+    }
+  }
+
+  @Test
   void positionalSigningAcceptsKeysOutsideTheRequiredSignerSet() throws GeneralSecurityException {
     final var feePayer = signer(11);
     final var authority = signer(22);
-    final var foreignSigners = List.of(signer(33), signer(44));
+    final int[] foreignSeeds = {33, 44};
+    final var foreignSigners = List.of(signer(foreignSeeds[0]), signer(foreignSeeds[1]));
+    final var keyFactory = KeyFactory.getInstance("Ed25519");
     for (final int version : new int[]{-128, 0, 1}) {
-      for (int variant = 0; variant < 2; ++variant) {
+      for (int variant = 0; variant < 8; ++variant) {
         final var tx = transaction(version, feePayer, authority);
+        final byte[] unsigned = tx.serialized().clone();
         final byte[] unsignedMessage = message(tx);
         final byte[] expected = tx.serialized().clone();
         // Positional signing leaves key assignment to the caller. These keys deliberately
         // cannot authorize this transaction; their expected bytes come directly from JDK Ed25519.
-        for (int slot = 0; slot < foreignSigners.size(); ++slot) {
+        for (int slot = 0; slot < foreignSeeds.length; ++slot) {
           final var signature = Signature.getInstance("Ed25519");
-          signature.initSign(foreignSigners.get(slot).privateKey());
+          signature.initSign(keyFactory.generatePrivate(new EdECPrivateKeySpec(
+              NamedParameterSpec.ED25519, bytes(Signer.KEY_LENGTH, foreignSeeds[slot])
+          )));
           signature.update(unsignedMessage);
           final byte[] expectedSignature = signature.sign();
           assertEquals(SIGNATURE_LENGTH, expectedSignature.length);
@@ -118,13 +141,39 @@ final class NamedTransactionSigningTests {
               signatureStart(tx) + slot * SIGNATURE_LENGTH, SIGNATURE_LENGTH);
         }
 
-        if (variant == 0) {
-          tx.signInOrder(foreignSigners);
-        } else {
-          Transaction.signInOrder(foreignSigners, tx.serialized());
-        }
+        assertThrows(IllegalArgumentException.class, () -> tx.sign(foreignSigners));
+        assertArrayEquals(unsigned, tx.serialized());
+
+        // The block hash it already has, so the expected message is unchanged.
+        final byte[] hash = tx.recentBlockHash();
+        final String encoded = switch (variant) {
+          case 0 -> {
+            tx.signInOrder(foreignSigners);
+            yield null;
+          }
+          case 1 -> {
+            tx.signInOrder(hash, foreignSigners);
+            yield null;
+          }
+          case 2 -> {
+            tx.signInOrder(Base58.encode(hash), foreignSigners);
+            yield null;
+          }
+          case 3 -> tx.signInOrderAndBase64Encode(foreignSigners);
+          case 4 -> tx.signInOrderAndBase64Encode(hash, foreignSigners);
+          case 5 -> tx.signInOrderAndBase64Encode(Base58.encode(hash), foreignSigners);
+          case 6 -> {
+            Transaction.signInOrder(foreignSigners, tx.serialized());
+            yield null;
+          }
+          case 7 -> Transaction.signInOrderAndBase64Encode(foreignSigners, tx.serialized());
+          default -> throw new AssertionError(variant);
+        };
 
         assertArrayEquals(expected, tx.serialized(), "version " + version + ", signing variant " + variant);
+        if (encoded != null) {
+          assertArrayEquals(expected, Base64.getDecoder().decode(encoded));
+        }
       }
     }
   }

@@ -1,19 +1,30 @@
 package software.sava.core.tx;
 
 import software.sava.core.accounts.PublicKey;
+import software.sava.core.accounts.Signer;
 import software.sava.core.accounts.meta.AccountMeta;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.SequencedCollection;
 
-/// Builds SIMD-0385 v1 [Transaction]s, the only format it supports.
+/// Builds SIMD-0385 v1 [Transaction]s, or SIMD-0759 v2 ones from [#createV2Builder()].
 public interface TxBuilder {
 
   static TxBuilder createBuilder() {
     return new TxBuilderImpl();
   }
 
-  /// Builds a v1 transaction from the configured fee payer and instructions.
+  /// A builder of v2 transactions: the v1 message under the v2 version byte, followed by one typed
+  /// signature entry per required signer, in account order. A signer declared with
+  /// [#signerKey(SignerKey)] gets its scheme's entry; every other signer gets an Ed25519 one.
+  static TxBuilder createV2Builder() {
+    return new V2TxBuilder();
+  }
+
+  /// Builds a transaction from the configured fee payer and instructions. A v2 transaction is
+  /// written at its signed size, each typed entry with its scheme, bump and public key, and every
+  /// signature zero.
   ///
   /// @throws IllegalArgumentException if instructions were supplied only as an empty collection
   /// @throws IllegalStateException    if no add, insert, or set call has succeeded, the accounts
@@ -36,13 +47,30 @@ public interface TxBuilder {
   ///
   /// Strict mode enforces the SIMD-0385 v1 limits: [#createTransaction()] rejects more than 64
   /// instructions, more than [Transaction#MAX_ACCOUNTS] accounts, more than 12 required signatures,
-  /// or a serialized size above the v1 maximum, and [#heapSize(int)] rejects a nonzero heap size
-  /// that is not a multiple of 1KiB from 32KiB to 256KiB.
+  /// or a serialized size above 4,096 bytes, 8,192 for v2, and [#heapSize(int)] rejects a nonzero
+  /// heap size that is not a multiple of 1KiB from 32KiB to 256KiB.
   boolean strict();
 
   /// Enables or disables the SIMD-0385 limit checks described by [#strict()]. When disabled, the
   /// builder still refuses values its wire fields cannot encode.
   void strict(final boolean strict);
+
+  /// Declares a signer's key. A v2 builder keeps a typed key by address and gives it to the
+  /// required signer of that address when a transaction is built; a key of no required signer is
+  /// ignored. An Ed25519 key records nothing.
+  ///
+  /// @throws IllegalStateException if this is not a v2 builder and `key` is not Ed25519
+  TxBuilder signerKey(final SignerKey key);
+
+  /// Declares the key of `signer`, as [#signerKey(SignerKey)] does.
+  ///
+  /// @throws IllegalStateException as [#signerKey(SignerKey)] does
+  TxBuilder signer(final Signer signer);
+
+  /// Declares the key of each signer, as [#signerKey(SignerKey)] does.
+  ///
+  /// @throws IllegalStateException as [#signerKey(SignerKey)] does
+  TxBuilder signers(final Collection<? extends Signer> signers);
 
   AccountMeta feePayer();
 

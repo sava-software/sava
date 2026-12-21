@@ -6,8 +6,11 @@ import software.sava.core.accounts.pbkdf.KeyDerivation;
 import software.sava.core.accounts.pbkdf.PBKDFEncryption;
 import software.sava.core.crypto.ed25519.Ed25519Util;
 import software.sava.core.encoding.Base58;
+import software.sava.core.tx.SignatureScheme;
+import software.sava.core.tx.SignerKey;
 
 import java.security.PrivateKey;
+import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Properties;
@@ -153,6 +156,35 @@ public interface Signer {
     return new KeyPairSigner(publicKey, privateKey);
   }
 
+  /// The ML-DSA-44 signer of the key SIMD-0759 has wallets derive from `seed`, so that a seed
+  /// gives the same address in each of them, signing with fresh randomness. `seed` is neither kept
+  /// nor changed.
+  ///
+  /// Its [#publicKey()] is the typed signer address at the canonical bump. It signs v2 messages
+  /// only, with that address as the FIPS 204 context, and refuses any other message with
+  /// [IllegalArgumentException], writing nothing.
+  ///
+  /// @throws IllegalArgumentException if `seed` is not 32 bytes
+  static Signer createMlDsa44Signer(final byte[] seed) {
+    return createMlDsa44Signer(seed, SECURE_RANDOM);
+  }
+
+  /// As [#createMlDsa44Signer(byte\[\])], but the signer draws the randomness of each signature
+  /// from `secureRandom`, on the thread that signs.
+  ///
+  /// @throws IllegalArgumentException if `seed` is not 32 bytes
+  static Signer createMlDsa44Signer(final byte[] seed, final SecureRandom secureRandom) {
+    return MlDsa44.createSigner(seed, secureRandom);
+  }
+
+  /// As [#createMlDsa44Signer(byte\[\])], but the signer gives one message the same signature
+  /// every time.
+  ///
+  /// @throws IllegalArgumentException if `seed` is not 32 bytes
+  static Signer createDeterministicMlDsa44Signer(final byte[] seed) {
+    return MlDsa44.createDeterministicSigner(seed);
+  }
+
   /// Encrypts `key` with `password`: a 32-byte private key, with the public key it derives as
   /// the envelope's associated data, or a 64-byte key pair, with its public half. The associated
   /// data is not encrypted, and a key file states it in the clear.
@@ -222,7 +254,15 @@ public interface Signer {
 
   PublicKey publicKey();
 
+  /// @throws UnsupportedOperationException if this is not an Ed25519 signer
+  /// @deprecated only an Ed25519 signer has a [PrivateKey] to return. Keep the key a signer
+  ///             is created from instead of reading it back.
+  @Deprecated(forRemoval = true)
   PrivateKey privateKey();
+
+  SignatureScheme scheme();
+
+  SignerKey key();
 
   Signer createDedicatedSigner();
 

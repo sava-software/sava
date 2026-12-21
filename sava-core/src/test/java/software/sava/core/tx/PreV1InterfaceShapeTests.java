@@ -52,13 +52,18 @@ final class PreV1InterfaceShapeTests {
     }
 
     @Override
-    public void sign(final Collection<Signer> signers) {
+    public void sign(final Collection<? extends Signer> signers) {
       delegate.sign(signers);
     }
 
     @Override
-    public void sign(final SequencedCollection<Signer> signers) {
-      delegate.sign(signers);
+    public void signInOrder(final SequencedCollection<? extends Signer> signers) {
+      delegate.signInOrder(signers);
+    }
+
+    @Override
+    public SignatureSlot signatureSlot(final int signerIndex) {
+      return delegate.signatureSlot(signerIndex);
     }
 
     @Override
@@ -172,6 +177,11 @@ final class PreV1InterfaceShapeTests {
     @Override
     public String id() {
       return d.id();
+    }
+
+    @Override
+    public SignatureSlot signatureSlot(final int signerIndex) {
+      return d.signatureSlot(signerIndex);
     }
 
     @Override
@@ -325,19 +335,8 @@ final class PreV1InterfaceShapeTests {
     }
 
     @Override
-    public Transaction createTransaction(final List<Instruction> instructions) {
-      return d.createTransaction(instructions);
-    }
-
-    @Override
-    public Transaction createTransaction(final List<Instruction> instructions, final AddressLookupTable lookupTable) {
-      return d.createTransaction(instructions, lookupTable);
-    }
-
-    @Override
-    public Transaction createTransaction(final List<Instruction> instructions,
-                                         final LookupTableAccountMeta[] tableAccountMetas) {
-      return d.createTransaction(instructions, tableAccountMetas);
+    public Transaction createTransaction(final AccountMeta[] accounts) {
+      return d.createTransaction(accounts);
     }
   }
 
@@ -388,15 +387,15 @@ final class PreV1InterfaceShapeTests {
       }
 
       @Override
-      public void sign(final Collection<Signer> signers) {
+      public void sign(final Collection<? extends Signer> signers) {
         ++byKeyCalls;
         super.sign(signers);
       }
 
       @Override
-      public void sign(final SequencedCollection<Signer> signers) {
+      public void signInOrder(final SequencedCollection<? extends Signer> signers) {
         ++inOrderCalls;
-        super.sign(signers);
+        super.signInOrder(signers);
       }
     }
     final var existing = new ExistingSigningImplementation();
@@ -409,66 +408,13 @@ final class PreV1InterfaceShapeTests {
     assertEquals(0, existing.inOrderCalls);
     assertTrue(feePayer.publicKey().verifySignature(message, existing.getId()));
 
-    existing.signInOrder(reversed);
+    // The block hash it already has, so the message stays the one signed above.
+    existing.signInOrder(delegate.recentBlockHash(), reversed);
     assertEquals(1, existing.byKeyCalls);
     assertEquals(1, existing.inOrderCalls);
     assertTrue(authority.publicKey().verifySignature(message, existing.getId()),
-        "the inherited positional name must preserve the existing implementation's dispatch"
+        "the positional default must reach the implementation's signInOrder"
     );
-  }
-
-  @Test
-  void positionalConvenienceAliasesPreserveExistingOverridesAndArguments() {
-    final var expectedSigners = List.of(Signer.createFromPrivateKey(new byte[Signer.KEY_LENGTH]));
-    final byte[] expectedHash = new byte[Transaction.BLOCK_HASH_LENGTH];
-    Arrays.fill(expectedHash, (byte) 19);
-    final String expectedBase58Hash = PublicKey.createPubKey(expectedHash).toBase58();
-    final var calls = new ArrayList<String>();
-    final var existing = new PreV1Transaction(legacyTx(4)) {
-      @Override
-      public String signAndBase64Encode(final SequencedCollection<Signer> signers) {
-        assertSame(expectedSigners, signers);
-        calls.add("encode");
-        return "existing-ordered-encoding";
-      }
-
-      @Override
-      public void sign(final byte[] recentBlockHash, final SequencedCollection<Signer> signers) {
-        assertSame(expectedHash, recentBlockHash);
-        assertSame(expectedSigners, signers);
-        calls.add("bytes");
-      }
-
-      @Override
-      public void sign(final String recentBlockHash, final SequencedCollection<Signer> signers) {
-        assertSame(expectedBase58Hash, recentBlockHash);
-        assertSame(expectedSigners, signers);
-        calls.add("base58");
-      }
-
-      @Override
-      public String signAndBase64Encode(final byte[] recentBlockHash, final SequencedCollection<Signer> signers) {
-        assertSame(expectedHash, recentBlockHash);
-        assertSame(expectedSigners, signers);
-        calls.add("encode-bytes");
-        return "existing-byte-hash-encoding";
-      }
-
-      @Override
-      public String signAndBase64Encode(final String recentBlockHash, final SequencedCollection<Signer> signers) {
-        assertSame(expectedBase58Hash, recentBlockHash);
-        assertSame(expectedSigners, signers);
-        calls.add("encode-base58");
-        return "existing-base58-hash-encoding";
-      }
-    };
-
-    assertEquals("existing-ordered-encoding", existing.signInOrderAndBase64Encode(expectedSigners));
-    existing.signInOrder(expectedHash, expectedSigners);
-    existing.signInOrder(expectedBase58Hash, expectedSigners);
-    assertEquals("existing-byte-hash-encoding", existing.signInOrderAndBase64Encode(expectedHash, expectedSigners));
-    assertEquals("existing-base58-hash-encoding", existing.signInOrderAndBase64Encode(expectedBase58Hash, expectedSigners));
-    assertEquals(List.of("encode", "bytes", "base58", "encode-bytes", "encode-base58"), calls);
   }
 
   /// The size default keeps main's exact boundary: `size() > 1232`, not `>=`.

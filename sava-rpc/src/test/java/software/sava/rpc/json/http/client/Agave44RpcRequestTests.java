@@ -45,7 +45,8 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
         {"searchTransactionHistory":true,"commitment":"confirmed","minContextSlot":0}]}"""
         .formatted(SIGNATURE, OTHER_SIGNATURE), """
         {"jsonrpc":"2.0","id":1,"result":{"context":{"slot":82,"apiVersion":"4.4.0"},\
-        "value":[null,{"slot":72,"confirmations":10,"err":null,"confirmationStatus":"confirmed"}]}}""");
+        "value":[null,{"slot":72,"confirmations":10,"err":null,"confirmationStatus":"confirmed"}]}}"""
+    );
 
     final var statuses = rpcClient.getSignatureStatuses(Commitment.CONFIRMED, SIGNATURES, true, BigInteger.ZERO).join();
     assertEquals(2, statuses.size());
@@ -64,7 +65,8 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getSignatureStatuses","params":[["%s","%s"],\
         {"searchTransactionHistory":false,"commitment":"finalized","minContextSlot":18446744073709551615}]}"""
-        .formatted(SIGNATURE, OTHER_SIGNATURE), STATUS_RESPONSE);
+        .formatted(SIGNATURE, OTHER_SIGNATURE), STATUS_RESPONSE
+    );
 
     final var statuses = rpcClient.getSigStatusList(Commitment.FINALIZED, SIGNATURES, false, U64_MAX).join();
     assertEquals(2, statuses.size());
@@ -82,13 +84,15 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getSignatureStatuses","params":[["%s","%s"],\
         {"searchTransactionHistory":false,"commitment":"processed","minContextSlot":0}]}"""
-        .formatted(SIGNATURE, OTHER_SIGNATURE), STATUS_RESPONSE);
+        .formatted(SIGNATURE, OTHER_SIGNATURE), STATUS_RESPONSE
+    );
     assertEquals(48, rpcClient.getSignatureStatuses(SIGNATURES, false, BigInteger.ZERO).join().get(SIGNATURE).slot());
 
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getSignatureStatuses","params":[["%s","%s"],\
         {"searchTransactionHistory":true,"commitment":"processed","minContextSlot":18446744073709551615}]}"""
-        .formatted(SIGNATURE, OTHER_SIGNATURE), STATUS_RESPONSE);
+        .formatted(SIGNATURE, OTHER_SIGNATURE), STATUS_RESPONSE
+    );
     assertEquals(72, rpcClient.getSigStatusList(SIGNATURES, true, U64_MAX).join().getLast().slot());
   }
 
@@ -97,13 +101,15 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getSignatureStatuses","params":[["%s","%s"],\
         {"searchTransactionHistory":true,"commitment":"finalized"}]}"""
-        .formatted(SIGNATURE, OTHER_SIGNATURE), STATUS_RESPONSE);
+        .formatted(SIGNATURE, OTHER_SIGNATURE), STATUS_RESPONSE
+    );
     assertEquals(2, rpcClient.getSignatureStatuses(Commitment.FINALIZED, SIGNATURES, true).join().size());
 
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getSignatureStatuses","params":[["%s","%s"],\
         {"searchTransactionHistory":false,"commitment":"confirmed"}]}"""
-        .formatted(SIGNATURE, OTHER_SIGNATURE), STATUS_RESPONSE);
+        .formatted(SIGNATURE, OTHER_SIGNATURE), STATUS_RESPONSE
+    );
     assertEquals(2, rpcClient.getSigStatusList(Commitment.CONFIRMED, SIGNATURES, false).join().size());
   }
 
@@ -111,7 +117,8 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
   void statusOptionsCanOmitCommitmentAndMinimum() {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getSignatureStatuses","params":[["%s","%s"],\
-        {"searchTransactionHistory":false}]}""".formatted(SIGNATURE, OTHER_SIGNATURE), STATUS_RESPONSE, 2);
+        {"searchTransactionHistory":false}]}""".formatted(SIGNATURE, OTHER_SIGNATURE), STATUS_RESPONSE, 2
+    );
     assertEquals(2, rpcClient.getSignatureStatuses(null, SIGNATURES, false, null).join().size());
     assertEquals(2, rpcClient.getSigStatusList(null, SIGNATURES, false, null).join().size());
   }
@@ -120,8 +127,9 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
   void transactionMinimumPreservesUnsignedMaximumAndBase64VersionOne() {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getTransaction","params":["%s",\
-        {"commitment":"finalized","maxSupportedTransactionVersion":1,"encoding":"base64",\
-        "minContextSlot":18446744073709551615}]}""".formatted(SIGNATURE), TRANSACTION_RESPONSE);
+        {"commitment":"finalized","maxSupportedTransactionVersion":2,"encoding":"base64",\
+        "minContextSlot":18446744073709551615}]}""".formatted(SIGNATURE), TRANSACTION_RESPONSE
+    );
 
     final var transaction = rpcClient.getTransaction(Commitment.FINALIZED, SIGNATURE, U64_MAX).join();
     assertEquals(91, transaction.slot());
@@ -135,8 +143,9 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
   void transactionMinimumConvenienceUsesClientCommitmentAndLiteralZero() {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getTransaction","params":["%s",\
-        {"commitment":"confirmed","maxSupportedTransactionVersion":1,"encoding":"base64","minContextSlot":0}]}"""
-        .formatted(SIGNATURE), TRANSACTION_RESPONSE);
+        {"commitment":"confirmed","maxSupportedTransactionVersion":2,"encoding":"base64","minContextSlot":0}]}"""
+        .formatted(SIGNATURE), TRANSACTION_RESPONSE
+    );
     assertEquals(91, rpcClient.getTransaction(SIGNATURE, BigInteger.ZERO).join().slot());
   }
 
@@ -144,8 +153,9 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
   void transactionNullMinimumLeavesTheExistingWireOptionsUnchanged() {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getTransaction","params":["%s",\
-        {"commitment":"confirmed","maxSupportedTransactionVersion":1,"encoding":"base64"}]}"""
-        .formatted(SIGNATURE), TRANSACTION_RESPONSE);
+        {"commitment":"confirmed","maxSupportedTransactionVersion":2,"encoding":"base64"}]}"""
+        .formatted(SIGNATURE), TRANSACTION_RESPONSE
+    );
     assertEquals(91, rpcClient.getTransaction(Commitment.CONFIRMED, SIGNATURE, null).join().slot());
   }
 
@@ -154,7 +164,8 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getLeaderSchedule","params":[18446744073709551615,\
         {"commitment":"finalized","identity":"%s","keyByVoteAccount":true}]}""".formatted(IDENTITY), """
-        {"jsonrpc":"2.0","id":1,"result":{"%s":[0,3]}}""".formatted(VOTE_ACCOUNT));
+        {"jsonrpc":"2.0","id":1,"result":{"%s":[0,3]}}""".formatted(VOTE_ACCOUNT)
+    );
 
     final var schedule = rpcClient.getLeaderSchedule(Commitment.FINALIZED, -1L, IDENTITY, true).join();
     assertEquals(1, schedule.size());
@@ -167,9 +178,11 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getLeaderSchedule","params":[0,\
         {"commitment":"confirmed","keyByVoteAccount":false}]}""", """
-        {"jsonrpc":"2.0","id":1,"result":{"%s":[1,5]}}""".formatted(IDENTITY));
+        {"jsonrpc":"2.0","id":1,"result":{"%s":[1,5]}}""".formatted(IDENTITY)
+    );
     assertArrayEquals(new long[]{1, 5},
-        rpcClient.getLeaderSchedule(Commitment.CONFIRMED, 0L, null, false).join().get(IDENTITY));
+        rpcClient.getLeaderSchedule(Commitment.CONFIRMED, 0L, null, false).join().get(IDENTITY)
+    );
   }
 
   @Test
@@ -177,13 +190,15 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getLeaderSchedule","params":[null,\
         {"commitment":"confirmed","keyByVoteAccount":true}]}""", """
-        {"jsonrpc":"2.0","id":1,"result":{"%s":[4]}}""".formatted(VOTE_ACCOUNT));
+        {"jsonrpc":"2.0","id":1,"result":{"%s":[4]}}""".formatted(VOTE_ACCOUNT)
+    );
     assertArrayEquals(new long[]{4}, rpcClient.getLeaderSchedule(true).join().get(VOTE_ACCOUNT));
 
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getLeaderSchedule","params":[null,\
         {"commitment":"finalized","keyByVoteAccount":false}]}""", """
-        {"jsonrpc":"2.0","id":1,"result":{"%s":[8]}}""".formatted(IDENTITY));
+        {"jsonrpc":"2.0","id":1,"result":{"%s":[8]}}""".formatted(IDENTITY)
+    );
     assertArrayEquals(new long[]{8}, rpcClient.getLeaderSchedule(Commitment.FINALIZED, false).join().get(IDENTITY));
   }
 
@@ -195,7 +210,8 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getSignatureStatuses","params":[["%s","%s"],\
         {"searchTransactionHistory":false,"commitment":"confirmed","minContextSlot":100}]}"""
-        .formatted(SIGNATURE, OTHER_SIGNATURE), response);
+        .formatted(SIGNATURE, OTHER_SIGNATURE), response
+    );
     final var statusError = joinExpectingRpcException(() ->
         rpcClient.getSignatureStatuses(Commitment.CONFIRMED, SIGNATURES, false, BigInteger.valueOf(100)).join());
     assertEquals(-32016, statusError.code());
@@ -204,8 +220,9 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
 
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getTransaction","params":["%s",\
-        {"commitment":"confirmed","maxSupportedTransactionVersion":1,"encoding":"base64","minContextSlot":100}]}"""
-        .formatted(SIGNATURE), response);
+        {"commitment":"confirmed","maxSupportedTransactionVersion":2,"encoding":"base64","minContextSlot":100}]}"""
+        .formatted(SIGNATURE), response
+    );
     final var transactionError = joinExpectingRpcException(() ->
         rpcClient.getTransaction(SIGNATURE, BigInteger.valueOf(100)).join());
     assertEquals(-32016, transactionError.code());
@@ -218,7 +235,8 @@ final class Agave44RpcRequestTests extends RpcRequestTests {
         {"jsonrpc":"2.0","id":1,"method":"getLeaderSchedule","params":[null,\
         {"commitment":"confirmed","identity":"%s","keyByVoteAccount":true}]}""".formatted(IDENTITY), """
         {"jsonrpc":"2.0","id":42,"error":{"code":-32022,\
-        "message":"Node %s was not in the leader schedule for specified epoch"}}""".formatted(IDENTITY));
+        "message":"Node %s was not in the leader schedule for specified epoch"}}""".formatted(IDENTITY)
+    );
 
     final var error = joinExpectingRpcException(() ->
         rpcClient.getLeaderSchedule(Commitment.CONFIRMED, null, IDENTITY, true).join());

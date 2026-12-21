@@ -2,12 +2,12 @@ package software.sava.core.tx;
 
 import org.junit.jupiter.api.Test;
 import software.sava.core.accounts.PublicKey;
+import software.sava.core.accounts.meta.AccountMeta;
 import software.sava.core.encoding.ByteUtil;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -323,7 +323,6 @@ final class V1UpstreamVectorTests {
   /// the point where refusal matters, building a signable transaction, because the envelope's zero
   /// signature slots cannot satisfy the one signature the header inside declares.
   @Test
-  @SuppressWarnings("removal") // Pins the published instruction-list factory's layout guard.
   void v1MessageInsideALegacyEnvelopeIsNotReadAsV1() {
     final byte[] malformedInput = {
         0x00,                   // 0 signatures via ShortU16 -> takes Legacy/V0 path
@@ -367,7 +366,7 @@ final class V1UpstreamVectorTests {
 
     // Rejected where it counts: the envelope carries no signature slots at all, so there is nowhere
     // to put the one signature the message header requires.
-    final var thrown = assertThrows(IllegalStateException.class, () -> skeleton.createTransaction(List.of()));
+    final var thrown = assertThrows(IllegalStateException.class, () -> skeleton.createTransaction(new AccountMeta[0]));
     assertEquals(
         "Serialized signature count 0 does not match the message header's required signature count 1.",
         thrown.getMessage()

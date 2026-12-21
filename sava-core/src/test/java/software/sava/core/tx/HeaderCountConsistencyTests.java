@@ -1,10 +1,7 @@
 package software.sava.core.tx;
 
 import org.junit.jupiter.api.Test;
-import software.sava.core.accounts.lookup.AddressLookupTable;
 import software.sava.core.accounts.meta.AccountMeta;
-
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -61,29 +58,17 @@ final class HeaderCountConsistencyTests {
     assertEquals(expected, assertThrows(IllegalStateException.class, skeleton::parseSignerPublicKeys).getMessage());
   }
 
-  /// The overloads that take their instructions or accounts directly skip the parsing entry points
-  /// entirely, so guarding only those left this route open: a contradictory payload still produced a
-  /// mutable, signable transaction whose fee payer was the blockhash.
+  /// The overload that takes its accounts directly skips the parsing entry points entirely, so
+  /// guarding only those left this route open: a contradictory payload still produced a mutable,
+  /// signable transaction whose fee payer was the blockhash.
   @Test
-  @SuppressWarnings("removal") // Pins the published instruction-list factory's layout guard.
-  void theDirectCreateTransactionOverloadsAreGuardedToo() {
+  void theDirectCreateTransactionOverloadIsGuardedToo() {
     final var skeleton = TransactionSkeleton.deserializeSkeleton(moreSignersThanAddresses());
     final String expected = "Header declares 1 required signatures but only 0 addresses are included.";
 
     assertEquals(
         expected,
-        assertThrows(IllegalStateException.class, () -> skeleton.createTransaction(List.of())).getMessage()
-    );
-    assertEquals(
-        expected,
         assertThrows(IllegalStateException.class, () -> skeleton.createTransaction(new AccountMeta[0])).getMessage()
-    );
-    assertEquals(
-        expected,
-        assertThrows(
-            IllegalStateException.class,
-            () -> skeleton.createTransaction(List.of(), (AddressLookupTable) null)
-        ).getMessage()
     );
   }
 

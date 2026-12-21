@@ -81,6 +81,16 @@ final class TransactionSigningTests {
     }
 
     @Override
+    public SignatureScheme scheme() {
+      return delegate.scheme();
+    }
+
+    @Override
+    public SignerKey key() {
+      return delegate.key();
+    }
+
+    @Override
     public Signer createDedicatedSigner() {
       return new InvocationCountingSigner(delegate.createDedicatedSigner());
     }
@@ -121,8 +131,6 @@ final class TransactionSigningTests {
   @Test
   void signCollectionMatchesIndividualSigning() {
     // signing one-by-one is the covered path; the bulk overload must reproduce it exactly.
-    // A List binds to the SequencedCollection overload, so this uses a Set to reach the
-    // plain Collection overload, which resolves each signer's slot by public key.
     final var individually = twoSignerTx();
     individually.tx().sign(individually.feePayer());
     individually.tx().sign(individually.authority());
@@ -140,27 +148,22 @@ final class TransactionSigningTests {
   }
 
   @Test
-  @SuppressWarnings("removal") // Pins the published positional overload.
-  void signSequencedCollectionMatchesIndividualSigning() {
+  void signInOrderMatchesIndividualSigning() {
     final var individually = twoSignerTx();
     individually.tx().sign(individually.feePayer());
     individually.tx().sign(individually.authority());
     final byte[] expected = individually.tx().serialized().clone();
 
     final var bulk = new Fixture(rebuild(individually), individually.feePayer(), individually.authority());
-    // The sequenced overload is the published positional path: message order is required.
-    bulk.tx().sign((java.util.SequencedCollection<Signer>) List.of(bulk.feePayer(), bulk.authority()));
+    bulk.tx().signInOrder(List.of(bulk.feePayer(), bulk.authority()));
 
     assertArrayEquals(expected, bulk.tx().serialized(), "sequenced bulk signing must equal individual signing");
   }
 
   @Test
-  @SuppressWarnings("removal") // Pins positional behavior under the old overloaded name.
-  void sequencedCollectionRemainsPositional() {
+  void signInOrderRemainsPositional() {
     final var fixture = twoSignerTx();
-    fixture.tx().sign((java.util.SequencedCollection<Signer>) List.of(
-        fixture.authority(), fixture.feePayer()
-    ));
+    fixture.tx().signInOrder(List.of(fixture.authority(), fixture.feePayer()));
 
     fixture.assertSignedBy(fixture.authority(), 0);
     fixture.assertSignedBy(fixture.feePayer(), 1);
@@ -191,14 +194,14 @@ final class TransactionSigningTests {
     expectedFixture.tx().sign(expectedFixture.feePayer());
     expectedFixture.tx().sign(expectedFixture.authority());
 
-    fixture.tx().sign((Collection<Signer>) List.of(fixture.authority(), fixture.feePayer()));
+    fixture.tx().sign(List.of(fixture.authority(), fixture.feePayer()));
     assertArrayEquals(expectedFixture.tx().serialized(), fixture.tx().serialized());
 
     final var rejected = twoSignerTx();
     final var unknown = nextSigner();
     assertThrows(
         IllegalArgumentException.class,
-        () -> rejected.tx().sign((Collection<Signer>) List.of(rejected.feePayer(), unknown))
+        () -> rejected.tx().sign(List.of(rejected.feePayer(), unknown))
     );
     assertArrayEquals(new byte[Transaction.SIGNATURE_LENGTH], rejected.signature(0));
     assertArrayEquals(new byte[Transaction.SIGNATURE_LENGTH], rejected.signature(1));
@@ -206,7 +209,7 @@ final class TransactionSigningTests {
     final var duplicateFixture = twoSignerTx();
     assertThrows(
         IllegalArgumentException.class,
-        () -> duplicateFixture.tx().sign((Collection<Signer>) List.of(
+        () -> duplicateFixture.tx().sign(List.of(
             duplicateFixture.feePayer(), duplicateFixture.feePayer()
         ))
     );
@@ -215,14 +218,11 @@ final class TransactionSigningTests {
   }
 
   @Test
-  @SuppressWarnings("removal") // Both published collection overloads must still validate the count.
   void signCollectionRejectsWrongSignerCount() {
     final var fixture = twoSignerTx();
     assertThrows(IllegalArgumentException.class, () -> fixture.tx().sign(List.of(fixture.feePayer())));
     assertThrows(IllegalArgumentException.class, () -> fixture.tx().sign(Set.<Signer>of()));
-    assertThrows(IllegalArgumentException.class, () -> fixture.tx().sign(
-        (java.util.SequencedCollection<Signer>) List.of(fixture.feePayer())
-    ));
+    assertThrows(IllegalArgumentException.class, () -> fixture.tx().signInOrder(List.of(fixture.feePayer())));
     // a rejected call must not have written a partial signature
     assertArrayEquals(new byte[Transaction.SIGNATURE_LENGTH], fixture.signature(0));
     assertArrayEquals(new byte[Transaction.SIGNATURE_LENGTH], fixture.signature(1));

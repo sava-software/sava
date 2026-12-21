@@ -30,7 +30,8 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getRecentPerformanceSamples","params":[720]}""", """
         {"jsonrpc":"2.0","result":[{"numSlots":126,"numTransactions":126,\
-        "numNonVoteTransactions":1,"samplePeriodSecs":60,"slot":348125}],"id":1}""");
+        "numNonVoteTransactions":1,"samplePeriodSecs":60,"slot":348125}],"id":1}"""
+    );
 
     final var samples = rpcClient.getRecentPerformanceSamples().join();
     assertEquals(1, samples.size());
@@ -42,7 +43,8 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
   void recentPerformanceSamplesClampsToTheMaximum() {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getRecentPerformanceSamples","params":[720]}""", """
-        {"jsonrpc":"2.0","result":[],"id":1}""");
+        {"jsonrpc":"2.0","result":[],"id":1}"""
+    );
     assertTrue(rpcClient.getRecentPerformanceSamples(5_000).join().isEmpty());
   }
 
@@ -51,7 +53,8 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
   void recentPrioritizationFeesDefaultsToNoAccountFilter() {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getRecentPrioritizationFees","params":[]}""", """
-        {"jsonrpc":"2.0","result":[{"prioritizationFee":0,"slot":348125}],"id":1}""");
+        {"jsonrpc":"2.0","result":[{"prioritizationFee":0,"slot":348125}],"id":1}"""
+    );
 
     final var fees = rpcClient.getRecentPrioritizationFees().join();
     assertEquals(1, fees.size());
@@ -67,7 +70,8 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
         {"jsonrpc":"2.0","id":1,"method":"getSignatureStatuses","params":[["%s"],\
         {"searchTransactionHistory":false}]}""".formatted(SIGNATURE), """
         {"jsonrpc":"2.0","result":{"context":{"slot":82},"value":[{"confirmations":10,\
-        "confirmationStatus":"confirmed","err":null,"slot":48}]},"id":1}""");
+        "confirmationStatus":"confirmed","err":null,"slot":48}]},"id":1}"""
+    );
 
     final var statuses = rpcClient.getSignatureStatuses(List.of(SIGNATURE)).join();
     assertEquals(1, statuses.size());
@@ -82,7 +86,8 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getSignatureStatuses","params":[["%s"],\
         {"searchTransactionHistory":true}]}""".formatted(SIGNATURE), """
-        {"jsonrpc":"2.0","result":{"context":{"slot":82},"value":[null]},"id":1}""");
+        {"jsonrpc":"2.0","result":{"context":{"slot":82},"value":[null]},"id":1}"""
+    );
 
     final var statuses = rpcClient.getSignatureStatuses(List.of(SIGNATURE), true).join();
     assertEquals(1, statuses.size(), "an unknown signature keeps its slot in the map");
@@ -96,7 +101,8 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
         "commitment":"confirmed","transactionDetails":"none","rewards":true}]}""", """
         {"jsonrpc":"2.0","result":{"blockHeight":8,"blockTime":1700000000,"blockhash":\
         "EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N","parentSlot":8,"previousBlockhash":\
-        "11111111111111111111111111111111"},"id":1}""");
+        "11111111111111111111111111111111"},"id":1}"""
+    );
 
     assertEquals(8, rpcClient.getBlock(9, true).join().blockHeight());
   }
@@ -108,7 +114,8 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
         {"encoding":"base64","commitment":"finalized"}]}""".formatted(ACCOUNT.toBase58()), """
         {"jsonrpc":"2.0","result":{"context":{"slot":1,"apiVersion":"2.1.9"},"value":{\
         "lamports":42,"data":["","base64"],"owner":"11111111111111111111111111111111",\
-        "executable":false,"rentEpoch":0,"space":0}},"id":1}""");
+        "executable":false,"rentEpoch":0,"space":0}},"id":1}"""
+    );
 
     assertEquals(42, rpcClient.getAccountInfo(Commitment.FINALIZED, ACCOUNT).join().lamports());
   }
@@ -120,7 +127,8 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
         {"encoding":"base64","commitment":"confirmed"}]}""".formatted(ACCOUNT.toBase58()), """
         {"jsonrpc":"2.0","result":{"context":{"slot":1,"apiVersion":"2.1.9"},"value":[{\
         "lamports":1,"data":["","base64"],"owner":"11111111111111111111111111111111",\
-        "executable":false,"rentEpoch":0,"space":0}]},"id":1}""");
+        "executable":false,"rentEpoch":0,"space":0}]},"id":1}"""
+    );
 
     assertEquals(1, rpcClient.getMultipleAccounts(List.of(ACCOUNT)).join().size());
   }
@@ -128,18 +136,20 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
   @Test
   void sendTransactionWithCommitmentAndSkipFlag() {
     registerRequest("""
-        {"jsonrpc":"2.0","id":1,"method":"sendTransaction","params":["AVXo",\
-        {"encoding":"base64","skipPreflight":true,"preflightCommitment":"finalized","maxRetries":0}]}""",
+            {"jsonrpc":"2.0","id":1,"method":"sendTransaction","params":["AVXo",\
+            {"encoding":"base64","skipPreflight":true,"preflightCommitment":"finalized","maxRetries":0}]}""",
         """
-            {"jsonrpc":"2.0","result":"%s","id":1}""".formatted(SIGNATURE));
+            {"jsonrpc":"2.0","result":"%s","id":1}""".formatted(SIGNATURE)
+    );
 
     assertEquals(SIGNATURE, rpcClient.sendTransaction(Commitment.FINALIZED, "AVXo", true).join());
 
     registerRequest("""
-        {"jsonrpc":"2.0","id":1,"method":"sendTransaction","params":["AVXo",\
-        {"encoding":"base64","preflightCommitment":"finalized","maxRetries":1}]}""",
+            {"jsonrpc":"2.0","id":1,"method":"sendTransaction","params":["AVXo",\
+            {"encoding":"base64","preflightCommitment":"finalized","maxRetries":1}]}""",
         """
-            {"jsonrpc":"2.0","result":"%s","id":1}""".formatted(SIGNATURE));
+            {"jsonrpc":"2.0","result":"%s","id":1}""".formatted(SIGNATURE)
+    );
 
     assertEquals(SIGNATURE, rpcClient.sendTransaction(Commitment.FINALIZED, "AVXo", false).join());
   }
@@ -147,18 +157,20 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
   @Test
   void sendTransactionWithCommitmentSkipFlagAndRetries() {
     registerRequest("""
-        {"jsonrpc":"2.0","id":1,"method":"sendTransaction","params":["AVXo",\
-        {"encoding":"base64","preflightCommitment":"processed","maxRetries":9}]}""",
+            {"jsonrpc":"2.0","id":1,"method":"sendTransaction","params":["AVXo",\
+            {"encoding":"base64","preflightCommitment":"processed","maxRetries":9}]}""",
         """
-            {"jsonrpc":"2.0","result":"%s","id":1}""".formatted(SIGNATURE));
+            {"jsonrpc":"2.0","result":"%s","id":1}""".formatted(SIGNATURE)
+    );
 
     assertEquals(SIGNATURE, rpcClient.sendTransaction(Commitment.PROCESSED, "AVXo", false, 9).join());
 
     registerRequest("""
-        {"jsonrpc":"2.0","id":1,"method":"sendTransaction","params":["AVXo",\
-        {"encoding":"base64","skipPreflight":true,"preflightCommitment":"processed","maxRetries":9}]}""",
+            {"jsonrpc":"2.0","id":1,"method":"sendTransaction","params":["AVXo",\
+            {"encoding":"base64","skipPreflight":true,"preflightCommitment":"processed","maxRetries":9}]}""",
         """
-            {"jsonrpc":"2.0","result":"%s","id":1}""".formatted(SIGNATURE));
+            {"jsonrpc":"2.0","result":"%s","id":1}""".formatted(SIGNATURE)
+    );
 
     assertEquals(SIGNATURE, rpcClient.sendTransaction(Commitment.PROCESSED, "AVXo", true, 9).join());
   }
@@ -191,10 +203,11 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getBlock","params":[11,{"encoding":"base64",\
         "commitment":"confirmed","transactionDetails":"full","rewards":false,\
-        "maxSupportedTransactionVersion":1}]}""", """
+        "maxSupportedTransactionVersion":2}]}""", """
         {"jsonrpc":"2.0","result":{"blockHeight":10,"blockTime":1700000000,"blockhash":\
         "EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N","parentSlot":10,"previousBlockhash":\
-        "11111111111111111111111111111111"},"id":1}""");
+        "11111111111111111111111111111111"},"id":1}"""
+    );
 
     assertEquals(10, rpcClient.getBlock(11, BlockTxDetails.full, false).join().blockHeight());
   }
@@ -206,7 +219,8 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getRecentPrioritizationFees","params":[["%s"]]}"""
         .formatted(ACCOUNT.toBase58()), """
-        {"jsonrpc":"2.0","result":[{"prioritizationFee":1200,"slot":348126}],"id":1}""");
+        {"jsonrpc":"2.0","result":[{"prioritizationFee":1200,"slot":348126}],"id":1}"""
+    );
 
     final var fees = rpcClient.getRecentPrioritizationFees(List.of(ACCOUNT)).join();
     assertEquals(1, fees.size());
@@ -218,7 +232,8 @@ final class ClientDefaultsRpcRequestTests extends RpcRequestTests {
   void recentPrioritizationFeesWithAnEmptyCollection() {
     registerRequest("""
         {"jsonrpc":"2.0","id":1,"method":"getRecentPrioritizationFees","params":[]}""", """
-        {"jsonrpc":"2.0","result":[],"id":1}""");
+        {"jsonrpc":"2.0","result":[],"id":1}"""
+    );
     assertTrue(rpcClient.getRecentPrioritizationFees(List.of()).join().isEmpty());
   }
 }

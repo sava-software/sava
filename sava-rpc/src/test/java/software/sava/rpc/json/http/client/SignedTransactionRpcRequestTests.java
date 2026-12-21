@@ -64,6 +64,16 @@ final class SignedTransactionRpcRequestTests extends RpcRequestTests {
     );
   }
 
+  private static Transaction transaction(final Signer payer, final Signer authority) {
+    return Transaction.createTx(
+        AccountMeta.createFeePayer(payer.publicKey()),
+        List.of(Instruction.createInstruction(
+            key(11),
+            List.of(AccountMeta.createWritableSigner(authority.publicKey()), AccountMeta.createRead(key(13))),
+            new byte[]{1, 2, 3}))
+    );
+  }
+
   private void expectSend(final String base64Tx, final String options) {
     registerRequest("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"sendTransaction\",\"params\":[\""
         + base64Tx + "\",{\"encoding\":\"base64\"," + options + "}]}", SEND_RESPONSE);
@@ -138,6 +148,15 @@ final class SignedTransactionRpcRequestTests extends RpcRequestTests {
     expectSend(expected, "\"preflightCommitment\":\"processed\",\"maxRetries\":1");
     assertEquals(SIGNATURE, rpcClient.sendTransaction(
         Commitment.PROCESSED, transaction(payer), List.of(foreignSigner), BLOCK_HASH).join());
+
+    // Both signers required, passed in reverse account order: each signs the other's slot.
+    final var reversedTx = transaction(payer, foreignSigner);
+    reversedTx.setRecentBlockHash(BLOCK_HASH);
+    reversedTx.sign(0, foreignSigner);
+    reversedTx.sign(1, payer);
+    expectSend(reversedTx.base64EncodeToString(), "\"preflightCommitment\":\"confirmed\",\"maxRetries\":1");
+    assertEquals(SIGNATURE, rpcClient.sendTransaction(
+        transaction(payer, foreignSigner), List.of(foreignSigner, payer), BLOCK_HASH).join());
   }
 
   /// Simulation takes no signer — `sigVerify` is always false — so the transaction

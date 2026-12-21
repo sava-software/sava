@@ -244,10 +244,10 @@ hardening {
   }
   fuzz.register("txSkeleton") {
     targetClass = "software.sava.core.tx.TransactionSkeletonFuzz"
-    // transactions cap at 1232 bytes on-chain; a little headroom lets the fuzzer probe
-    // over-long inputs without wasting executions on the megabyte tail
-    maxLen = 1500
-    // real legacy, versioned(lookup-table) and v1 transactions: the header/offset/length
+    // SIMD-0742's limit for v1 and v2 transactions. No input is longer than this, and one
+    // ML-DSA-44 typed signature of a v2 transaction is 3,734 bytes
+    maxLen = 8192
+    // real legacy, versioned(lookup-table), v1 and v2 transactions: the header/offset/length
     // agreement can't be reached from scratch by a mutator
     seedCorpus = layout.projectDirectory.dir("src/test/resources/fuzz/txSkeleton")
   }

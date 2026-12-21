@@ -1,10 +1,14 @@
 package software.sava.core.tx;
 
+import org.bouncycastle.crypto.digests.Blake3Digest;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.lookup.AddressLookupTable;
+import software.sava.core.accounts.meta.AccountMeta;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -19,7 +23,7 @@ import static software.sava.core.accounts.lookup.AddressLookupTable.LOOKUP_TABLE
 /// throwable — and this harness adds the cross-method structural invariants that must hold
 /// whenever the parses they compare succeed, each judged independently of the others.
 ///
-/// Seeded from real legacy, versioned (lookup-table) and v1 transactions plus a real
+/// Seeded from real legacy, versioned (lookup-table), v1 and v2 transactions plus a real
 /// lookup-table account under src/test/resources/fuzz/txSkeleton — the header, offsets, and
 /// lengths must all agree before any body-walking runs, so a from-scratch mutator never
 /// reaches these paths. The corpus also carries the zero-signer regression pair the fee-payer
@@ -295,6 +299,89 @@ public final class TransactionSkeletonFuzz {
         }
       } catch (final RuntimeException tolerated) {
         // a malformed lookup-table section reached by a valid header — tolerated
+      }
+    }
+
+    // By class, not by version(): the legacy reader also reads 2, from a message framed as v0
+    // whose version byte says so.
+    if (skeleton instanceof V2TransactionSkeleton) {
+      fuzzV2(skeleton, accounts, instructions, compiled);
+    }
+  }
+
+  /// A SIMD-0759 v2 transaction carries the v1 message under its own version byte, so the v1
+  /// reader must read the same message from the same bytes under v1's; its id is the hash of that
+  /// message; once its instructions parse, a mutable transaction shares its bytes or is refused;
+  /// and a builder prototyped from it builds v2.
+  private static void fuzzV2(final TransactionSkeleton skeleton,
+                             final AccountMeta[] accounts,
+                             final Instruction[] instructions,
+                             final CompiledInstruction[] compiled) {
+    final byte[] v1Data = skeleton.data().clone();
+    v1Data[0] = (byte) 0x81;
+    final var v1 = TransactionSkeleton.deserializeSkeleton(v1Data);
+    if (v1.version() != 1) {
+      throw new AssertionError("the v1 twin of a v2 transaction is not read as v1");
+    }
+    if (v1.numSignatures() != skeleton.numSignatures() || v1.numAccounts() != skeleton.numAccounts()) {
+      throw new AssertionError("v2 header counts differ from the same message read as v1");
+    }
+    if (!Arrays.equals(accounts, orNull(v1::parseAccounts))) {
+      throw new AssertionError("v2 accounts differ from the same message read as v1");
+    }
+    if (!Arrays.equals(compiled, orNull(v1::parseCompiledInstructions))) {
+      throw new AssertionError("v2 instructions differ from the same message read as v1");
+    }
+    if (!Objects.equals(orNull(skeleton::priorityFeeLamports), orNull(v1::priorityFeeLamports))
+        || !Objects.equals(orNull(skeleton::computeUnitLimit), orNull(v1::computeUnitLimit))
+        || !Objects.equals(orNull(skeleton::accountDataSizeLimit), orNull(v1::accountDataSizeLimit))
+        || !Objects.equals(orNull(skeleton::heapSize), orNull(v1::heapSize))) {
+      throw new AssertionError("v2 ConfigValues differ from the same message read as v1");
+    }
+    final Integer messageEnd = orNull(() -> skeleton.instructionsOffset() + skeleton.serializedInstructionsLength());
+    final String id = orNull(skeleton::id);
+    if (messageEnd == null || messageEnd > skeleton.data().length) {
+      if (id != null) {
+        throw new AssertionError("a v2 transaction cut short of its message has an id");
+      }
+    } else {
+      final var blake3 = new Blake3Digest(256);
+      final byte[] domain = "solana-tx-message-v1".getBytes(StandardCharsets.US_ASCII);
+      blake3.update(domain, 0, domain.length);
+      blake3.update(skeleton.data(), 0, messageEnd);
+      final byte[] hash = new byte[32];
+      blake3.doFinal(hash, 0);
+      if (!HexFormat.of().formatHex(hash).equals(id)) {
+        throw new AssertionError("a v2 id is not the hash of its message");
+      }
+    }
+    // The static form finds the message end from the raw bytes; it must agree, refusals included.
+    final byte[] staticId = orNull(() -> Transaction.getId(skeleton.data()));
+    if (!Objects.equals(id, staticId == null ? null : HexFormat.of().formatHex(staticId))) {
+      throw new AssertionError("Transaction.getId and id() disagree for a v2 transaction");
+    }
+    final TxBuilder prototype = orNull(skeleton::prototypeTransaction);
+    if (prototype != null) {
+      final Transaction built = orNull(prototype::createTransaction);
+      if (built != null && built.version() != 2) {
+        throw new AssertionError("a v2 transaction prototypes a builder of v" + built.version());
+      }
+    }
+    if (instructions == null) {
+      return;
+    }
+    final Transaction transaction;
+    try {
+      transaction = skeleton.createTransaction();
+    } catch (final IllegalStateException refused) {
+      return;
+    }
+    if (transaction.serialized() != skeleton.data()) {
+      throw new AssertionError("a v2 transaction does not share its skeleton's bytes");
+    }
+    for (int i = 0; i < skeleton.numSignatures(); ++i) {
+      if (!transaction.signatureSlot(i).equals(skeleton.signatureSlot(i))) {
+        throw new AssertionError("a v2 transaction and its skeleton place signer " + i + " differently");
       }
     }
   }

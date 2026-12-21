@@ -1961,13 +1961,13 @@ public interface SolanaRpcClient {
   /// n-th signature slot whatever its public key. To sign by key, submit the result of
   /// [Transaction#signByKeyAndBase64Encode(byte\[\], Collection)] with [#sendTransaction(String)].
   CompletableFuture<String> sendTransaction(final Transaction transaction,
-                                            final SequencedCollection<Signer> signers,
+                                            final SequencedCollection<? extends Signer> signers,
                                             final byte[] recentBlockHash);
 
   /// Signs **positionally**, as [#sendTransaction(Transaction, SequencedCollection, byte\[\])].
   CompletableFuture<String> sendTransaction(final Commitment preflightCommitment,
                                             final Transaction transaction,
-                                            final SequencedCollection<Signer> signers,
+                                            final SequencedCollection<? extends Signer> signers,
                                             final byte[] recentBlockHash);
 
   /// Submits with preflight at the client's default commitment and `maxRetries` of `1`.

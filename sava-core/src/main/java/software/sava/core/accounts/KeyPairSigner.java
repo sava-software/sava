@@ -1,5 +1,7 @@
 package software.sava.core.accounts;
 
+import software.sava.core.tx.SignatureScheme;
+import software.sava.core.tx.SignerKey;
 import software.sava.core.tx.Transaction;
 
 import java.security.*;
@@ -59,8 +61,19 @@ final class KeyPairSigner implements Signer {
   }
 
   @Override
+  @SuppressWarnings("removal") // Required implementation of the retained interface method.
   public PrivateKey privateKey() {
     return privateKey;
+  }
+
+  @Override
+  public SignatureScheme scheme() {
+    return SignatureScheme.ED25519;
+  }
+
+  @Override
+  public SignerKey key() {
+    return SignerKey.ed25519(publicKey);
   }
 
   @Override

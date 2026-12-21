@@ -4,7 +4,6 @@ import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.SolanaAccounts;
 import software.sava.core.accounts.lookup.AddressLookupTable;
 import software.sava.core.accounts.meta.AccountMeta;
-import software.sava.core.accounts.meta.LookupTableAccountMeta;
 import software.sava.core.encoding.Base58;
 import software.sava.core.encoding.ByteUtil;
 import software.sava.core.programs.Discriminator;
@@ -77,6 +76,16 @@ final class TransactionSkeletonImpl extends BaseTransactionSkeleton {
   @Override
   public String id() {
     return Base58.encode(data, 1, 1 + SIGNATURE_LENGTH);
+  }
+
+  @Override
+  public SignatureSlot signatureSlot(final int signerIndex) {
+    requireSignerIndex(signerIndex);
+    requireSignableSignatureLayout();
+    return new SignatureSlot(
+        messageOffset, data.length - messageOffset,
+        1 + (signerIndex * SIGNATURE_LENGTH), SIGNATURE_LENGTH
+    );
   }
 
   // Returns the offset of the first matching compute budget instruction value, or 0 if not
@@ -435,8 +444,7 @@ final class TransactionSkeletonImpl extends BaseTransactionSkeleton {
   }
 
   @Override
-  @SuppressWarnings("removal") // Required implementation of the retained instruction-list factory.
-  public Transaction createTransaction(final List<Instruction> instructions) {
+  Transaction createTransaction(final List<Instruction> instructions) {
     requireSignableSignatureLayout();
     return new TransactionRecord(
         AccountMeta.createFeePayer(feePayer()),
@@ -465,41 +473,5 @@ final class TransactionSkeletonImpl extends BaseTransactionSkeleton {
           serializedSignatureCount, signaturePrefixLength
       ));
     }
-  }
-
-  @Override
-  @SuppressWarnings("removal") // Required implementation of the retained lookup-table factories.
-  public Transaction createTransaction(final List<Instruction> instructions,
-                                       final AddressLookupTable lookupTable) {
-    requireSignableSignatureLayout();
-    return new TransactionRecord(
-        AccountMeta.createFeePayer(feePayer()),
-        instructions,
-        lookupTable,
-        TransactionRecord.NO_TABLES,
-        data,
-        numSignatures,
-        messageOffset,
-        accountsOffset,
-        recentBlockHashIndex
-    );
-  }
-
-  @Override
-  @SuppressWarnings("removal") // Required implementation of the retained lookup-table factories.
-  public Transaction createTransaction(final List<Instruction> instructions,
-                                       final LookupTableAccountMeta[] tableAccountMetas) {
-    requireSignableSignatureLayout();
-    return new TransactionRecord(
-        AccountMeta.createFeePayer(feePayer()),
-        instructions,
-        null,
-        tableAccountMetas,
-        data,
-        numSignatures,
-        messageOffset,
-        accountsOffset,
-        recentBlockHashIndex
-    );
   }
 }

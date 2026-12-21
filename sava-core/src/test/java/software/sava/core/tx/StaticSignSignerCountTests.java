@@ -58,7 +58,6 @@ final class StaticSignSignerCountTests {
   }
 
   @Test
-  @SuppressWarnings("removal") // Pins count validation on the published static positional helper.
   void aSequencedCollectionShorterThanTheHeaderIsRefused() {
     final var feePayer = nextSigner();
     final var tx = twoSignerTx(feePayer, nextSigner());
@@ -67,7 +66,7 @@ final class StaticSignSignerCountTests {
 
     assertEquals(
         "Expected 2 signers, only passed 1.",
-        assertThrows(IllegalArgumentException.class, () -> Transaction.sign(List.of(feePayer), data)).getMessage()
+        assertThrows(IllegalArgumentException.class, () -> Transaction.signInOrder(List.of(feePayer), data)).getMessage()
     );
     assertArrayEquals(before, data, "the payload must be untouched — the refusal precedes every write");
   }
@@ -93,7 +92,6 @@ final class StaticSignSignerCountTests {
   }
 
   @Test
-  @SuppressWarnings("removal") // Pins count validation on the published static positional helper.
   void moreSignersThanTheHeaderRequiresIsAlsoRefused() {
     final var feePayer = nextSigner();
     final var ix = Instruction.createInstruction(
@@ -110,7 +108,7 @@ final class StaticSignSignerCountTests {
         "Expected 1 signers, only passed 2.",
         assertThrows(
             IllegalArgumentException.class,
-            () -> Transaction.sign(List.of(feePayer, nextSigner()), data)
+            () -> Transaction.signInOrder(List.of(feePayer, nextSigner()), data)
         ).getMessage()
     );
   }
@@ -118,14 +116,13 @@ final class StaticSignSignerCountTests {
   /// The matching case must still sign, and every signature must verify against the message span
   /// the header implies — which is the property a relocated message start would break.
   @Test
-  @SuppressWarnings("removal") // Pins the published static positional helper's valid signing path.
   void aMatchingSignerCountStillSigns() {
     final var feePayer = nextSigner();
     final var authority = nextSigner();
     final var signers = List.of(feePayer, authority);
     final byte[] data = twoSignerTx(feePayer, authority).serialized();
 
-    assertDoesNotThrow(() -> Transaction.sign(signers, data));
+    assertDoesNotThrow(() -> Transaction.signInOrder(signers, data));
 
     assertEquals(2, data[0], "the count byte is unchanged, not rewritten");
     final int msgOffset = 1 + (2 * Transaction.SIGNATURE_LENGTH);
@@ -199,7 +196,6 @@ final class StaticSignSignerCountTests {
   /// The prefix also decides how far into the payload the header is looked for, so a count larger
   /// than the payload can hold must be refused rather than read out of bounds.
   @Test
-  @SuppressWarnings("removal") // Pins malformed-payload rejection on the published helper.
   void aPrefixLargerThanThePayloadIsRefused() {
     final byte[] tooShort = new byte[8];
     tooShort[0] = (byte) 4; // implies 1 + 256 bytes before the message even starts
@@ -208,7 +204,7 @@ final class StaticSignSignerCountTests {
         "A 8 byte payload cannot hold 4 signatures and a message.",
         assertThrows(
             IllegalArgumentException.class,
-            () -> Transaction.sign(java.util.Collections.nCopies(4, nextSigner()), tooShort)
+            () -> Transaction.signInOrder(java.util.Collections.nCopies(4, nextSigner()), tooShort)
         ).getMessage()
     );
   }

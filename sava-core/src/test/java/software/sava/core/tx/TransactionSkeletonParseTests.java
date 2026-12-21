@@ -262,18 +262,13 @@ final class TransactionSkeletonParseTests {
   }
 
   @Test
-  @SuppressWarnings("removal")
-    // Pins the published instruction-list factories against the parsing ones.
   void createTransactionOverloadsAgree() {
     final var skeleton = skeleton(LEGACY_TX);
     final var accounts = skeleton.parseAccounts();
     final var instructions = skeleton.parseInstructions(accounts);
 
-    // every convenience overload must land on the same transaction as the explicit one
-    final byte[] expected = skeleton.createTransaction(List.of(instructions)).serialized();
-    assertArrayEquals(expected, skeleton.createTransaction().serialized());
+    final byte[] expected = skeleton.createTransaction().serialized();
     assertArrayEquals(expected, skeleton.createTransaction(accounts).serialized());
-    assertArrayEquals(expected, skeleton.createTransaction(instructions).serialized());
 
     final var tx = skeleton.createTransaction();
     assertEquals(skeleton.feePayer(), tx.feePayer().publicKey());
@@ -283,44 +278,11 @@ final class TransactionSkeletonParseTests {
     assertArrayEquals(Base64.getDecoder().decode(LEGACY_TX), tx.serialized());
   }
 
-  /// The replacement the deprecated instruction-list factories name: for every format that needs no
-  /// lookup table, `createTransaction()` builds what the list factory builds from the message's own
-  /// instructions.
   @Test
-  @SuppressWarnings("removal")
-  // Compares the deprecated factory with its documented replacement.
-  void createTransactionReplacesTheInstructionListFactoryWithoutLookupTables() {
-    final var feePayer = nextSigner();
-    final var ix = Instruction.createInstruction(
-        SolanaAccounts.MAIN_NET.systemProgram(),
-        List.of(AccountMeta.createWrite(feePayer.publicKey())),
-        new byte[]{1, 2, 3, 4}
-    );
-    final var v1 = TxBuilder.createBuilder().feePayer(feePayer.publicKey()).addInstruction(ix).createTransaction();
-    v1.setRecentBlockHash(new byte[Transaction.BLOCK_HASH_LENGTH]);
-    v1.sign(feePayer);
-
-    for (final byte[] data : List.of(Base64.getDecoder().decode(LEGACY_TX), versionedNoTableTx(), v1.serialized())) {
-      final var skeleton = TransactionSkeleton.deserializeSkeleton(data);
-      final var viaList = skeleton.createTransaction(Arrays.asList(skeleton.parseInstructionsWithoutTableAccounts()));
-      final var replacement = skeleton.createTransaction();
-      assertSame(viaList.getClass(), replacement.getClass());
-      assertEquals(viaList.feePayer().publicKey(), replacement.feePayer().publicKey());
-      assertEquals(viaList.instructions(), replacement.instructions());
-      assertArrayEquals(viaList.serialized(), replacement.serialized());
-      assertArrayEquals(data, replacement.serialized());
-    }
-  }
-
-  @Test
-  void createTransactionWithoutLookupTableFallsBack() {
+  void parseAccountsWithoutLookupTableFallsBack() {
     final var skeleton = skeleton(LEGACY_TX);
     // a null table is the no-table case, not a crash
     assertArrayEquals(skeleton.parseAccounts(), skeleton.parseAccounts((software.sava.core.accounts.lookup.AddressLookupTable) null));
-    assertArrayEquals(
-        skeleton.createTransaction().serialized(),
-        skeleton.createTransaction((software.sava.core.accounts.lookup.AddressLookupTable) null).serialized()
-    );
   }
 
   @Test
@@ -433,31 +395,12 @@ final class TransactionSkeletonParseTests {
     );
   }
 
-  @SuppressWarnings("removal") // Every published factory must keep the layout guard.
   private static void assertEveryMutableCreationRejects(final TransactionSkeleton skeleton,
-                                                        final List<Instruction> instructions,
                                                         final String expectedMessage) {
     final byte[] before = skeleton.data().clone();
 
-    final var withoutTables = assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction(instructions)
-    );
+    final var withoutTables = assertThrowsExactly(IllegalStateException.class, skeleton::createTransaction);
     assertEquals(expectedMessage, withoutTables.getMessage());
-    assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction(
-            instructions,
-            (software.sava.core.accounts.lookup.AddressLookupTable) null
-        )
-    );
-    assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction(
-            instructions,
-            new software.sava.core.accounts.meta.LookupTableAccountMeta[0]
-        )
-    );
     assertArrayEquals(before, skeleton.data(), "rejected conversion must not mutate parsed bytes");
   }
 
@@ -473,10 +416,8 @@ final class TransactionSkeletonParseTests {
 
     final var tooFew = TransactionSkeleton.deserializeSkeleton(tooFewSlots);
     assertEquals(2, tooFew.numSignatures());
-    final var tooFewInstructions = Arrays.asList(tooFew.parseInstructions(tooFew.parseAccounts()));
     assertEveryMutableCreationRejects(
         tooFew,
-        tooFewInstructions,
         "Serialized signature count 1 does not match the message header's required signature count 2."
     );
 
@@ -498,10 +439,8 @@ final class TransactionSkeletonParseTests {
 
     final var tooMany = TransactionSkeleton.deserializeSkeleton(extraSlot);
     assertEquals(1, tooMany.numSignatures());
-    final var tooManyInstructions = Arrays.asList(tooMany.parseInstructions(tooMany.parseAccounts()));
     assertEveryMutableCreationRejects(
         tooMany,
-        tooManyInstructions,
         "Serialized signature count 2 does not match the message header's required signature count 1."
     );
   }
@@ -522,7 +461,6 @@ final class TransactionSkeletonParseTests {
     assertEquals(2, skeleton.numSignatures());
     assertEveryMutableCreationRejects(
         skeleton,
-        List.of(),
         "Serialized signature count 1 does not match the message header's required signature count 2."
     );
   }
@@ -542,7 +480,6 @@ final class TransactionSkeletonParseTests {
     assertEquals(2, skeleton.numSignatures());
     assertEveryMutableCreationRejects(
         skeleton,
-        List.of(),
         "Serialized signature count 1 does not match the message header's required signature count 2."
     );
   }
@@ -560,7 +497,6 @@ final class TransactionSkeletonParseTests {
     assertEquals(1, aliased.parseSignerAccounts().length, "read-only analysis remains available");
     assertEveryMutableCreationRejects(
         aliased,
-        Arrays.asList(aliased.parseInstructions(aliased.parseAccounts())),
         "Serialized signature count 1 uses a 2-byte prefix; mutable transactions require a one-byte prefix."
     );
 
@@ -594,7 +530,6 @@ final class TransactionSkeletonParseTests {
     assertEquals(signatures, wide.parseSignerAccounts().length, "read-only analysis remains available");
     assertEveryMutableCreationRejects(
         wide,
-        List.of(),
         "Serialized signature count 128 uses a 2-byte prefix; mutable transactions require a one-byte prefix."
     );
   }
@@ -690,7 +625,9 @@ final class TransactionSkeletonParseTests {
     final var instructions = skeleton.parseInstructions(skeleton.parseAccounts());
     assertProgramAccounts(skeleton, instructions);
     assertSerializedInstructionsLength(skeleton, instructions);
-    assertNotNull(skeleton.createTransaction());
+    final var tx = skeleton.createTransaction();
+    assertEquals(Arrays.asList(instructions), tx.instructions());
+    assertSame(skeleton.data(), tx.serialized());
   }
 
   private static byte[] versionedWithOutOfOrderProgramIndexes(final boolean includeLookupTableCount) {
@@ -1034,8 +971,8 @@ final class TransactionSkeletonParseTests {
     assertArrayEquals(Arrays.copyOf(versioned, versioned.length - 1), truncated);
     assertThrows(RuntimeException.class, () -> TransactionSkeleton.deserializeSkeleton(truncated));
 
-    // the lookup-table seed is an active table account cut to the target's longest input, 1,500
-    // bytes: 45 whole keys, the Token program first, and four bytes of the next
+    // the lookup-table seed is an active table account cut to 1,500 bytes: 45 whole keys, the
+    // Token program first, and four bytes of the next
     final byte[] tableData = fuzzSeed("alt_account");
     assertEquals(1_500, tableData.length);
     final var table = AddressLookupTable.read(SolanaAccounts.MAIN_NET.systemProgram(), tableData);

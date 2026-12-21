@@ -49,6 +49,14 @@ abstract class BaseTransactionSkeleton implements TransactionSkeleton {
     this.numAccounts = numAccounts;
   }
 
+  final void requireSignerIndex(final int signerIndex) {
+    if (signerIndex < 0 || signerIndex >= numSignatures) {
+      throw new IllegalArgumentException(String.format(
+          "Invalid signer index %d for transaction with %d required signers.", signerIndex, numSignatures
+      ));
+    }
+  }
+
   @Override
   public final byte[] data() {
     return data;
@@ -111,6 +119,13 @@ abstract class BaseTransactionSkeleton implements TransactionSkeleton {
 
   // Returns the byte offset of the first account (the fee payer) within the serialized message.
   protected abstract int accountsOffset();
+
+  abstract Transaction createTransaction(final List<Instruction> instructions);
+
+  @Override
+  public final Transaction createTransaction(final AccountMeta[] accounts) {
+    return createTransaction(Arrays.asList(parseInstructions(accounts)));
+  }
 
   protected final PublicKey accountKey(final int accountIndex) {
     return PublicKey.readPubKey(data, accountsOffset() + (accountIndex * PUBLIC_KEY_LENGTH));

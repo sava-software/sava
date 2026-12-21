@@ -123,7 +123,6 @@ final class TransactionByteHelpersTests {
   /// signer i alone would still pass if two slots were swapped, since each signature verifies fine
   /// where it landed.
   @Test
-  @SuppressWarnings("removal") // Pins the published static positional helper's slot traversal.
   void staticSequencedSigningWalksEverySlotAtThreeSigners() {
     final var feePayer = nextSigner();
     final var second = nextSigner();
@@ -142,7 +141,7 @@ final class TransactionByteHelpersTests {
     assertEquals(3, data[0], "three required signatures");
 
     final var signers = orderedBySlot(data, List.of(feePayer, second, third));
-    Transaction.sign(signers, data);
+    Transaction.signInOrder(signers, data);
 
     final int msgOffset = 1 + (3 * Transaction.SIGNATURE_LENGTH);
     final int msgLen = data.length - msgOffset;
@@ -224,7 +223,6 @@ final class TransactionByteHelpersTests {
   }
 
   @Test
-  @SuppressWarnings("removal") // Pins the published static positional signing and encoding helpers.
   void staticSequencedSigning() {
     final var fixture = twoSigner();
     final var instanceSigned = fixture.newSignedTx(HASH_A);
@@ -232,14 +230,14 @@ final class TransactionByteHelpersTests {
     final var tx = fixture.newTx();
     tx.setRecentBlockHash(HASH_A);
     final byte[] data = tx.serialized();
-    Transaction.sign(fixture.signers(), data);
+    Transaction.signInOrder(fixture.signers(), data);
     assertArrayEquals(instanceSigned.serialized(), data);
     assertSignedWithHash(data, HASH_A, fixture.signers());
 
     final var encodeTx = fixture.newTx();
     encodeTx.setRecentBlockHash(HASH_A);
     final byte[] encodeData = encodeTx.serialized();
-    final String base64 = Transaction.signAndBase64Encode(fixture.signers(), encodeData);
+    final String base64 = Transaction.signInOrderAndBase64Encode(fixture.signers(), encodeData);
     assertArrayEquals(encodeData, Base64.getDecoder().decode(base64));
     assertSignedWithHash(encodeData, HASH_A, fixture.signers());
   }
@@ -318,33 +316,32 @@ final class TransactionByteHelpersTests {
   }
 
   @Test
-  @SuppressWarnings("removal") // Pins all published positional blockhash and encoding conveniences.
   void sequencedBlockHashOverloads() {
     final var fixture = twoSigner();
     final var signers = fixture.signers();
     final var hashBase58 = Base58.encode(HASH_A);
 
     final var byBytes = fixture.newTx();
-    byBytes.sign(HASH_A, signers);
+    byBytes.signInOrder(HASH_A, signers);
     assertSignedWithHash(byBytes, HASH_A, signers);
 
     final var byString = fixture.newTx();
-    byString.sign(hashBase58, signers);
+    byString.signInOrder(hashBase58, signers);
     assertSignedWithHash(byString, HASH_A, signers);
 
     final var encodeByBytes = fixture.newTx();
-    final String base64ByBytes = encodeByBytes.signAndBase64Encode(HASH_A, signers);
+    final String base64ByBytes = encodeByBytes.signInOrderAndBase64Encode(HASH_A, signers);
     assertSignedWithHash(encodeByBytes, HASH_A, signers);
     assertArrayEquals(encodeByBytes.serialized(), Base64.getDecoder().decode(base64ByBytes));
 
     final var encodeByString = fixture.newTx();
-    final String base64ByString = encodeByString.signAndBase64Encode(hashBase58, signers);
+    final String base64ByString = encodeByString.signInOrderAndBase64Encode(hashBase58, signers);
     assertSignedWithHash(encodeByString, HASH_A, signers);
     assertArrayEquals(encodeByString.serialized(), Base64.getDecoder().decode(base64ByString));
 
     final var preHashed = fixture.newTx();
     preHashed.setRecentBlockHash(HASH_A);
-    final String base64PreHashed = preHashed.signAndBase64Encode(signers);
+    final String base64PreHashed = preHashed.signInOrderAndBase64Encode(signers);
     assertSignedWithHash(preHashed, HASH_A, signers);
     assertArrayEquals(preHashed.serialized(), Base64.getDecoder().decode(base64PreHashed));
   }

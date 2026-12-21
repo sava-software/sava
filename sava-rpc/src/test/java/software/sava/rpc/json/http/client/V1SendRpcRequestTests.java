@@ -47,7 +47,7 @@ final class V1SendRpcRequestTests extends RpcRequestTests {
 
   private static String getTransactionRequest(final String signature) {
     return "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"getTransaction\",\"params\":[\"" + signature
-        + "\",{\"commitment\":\"confirmed\",\"maxSupportedTransactionVersion\":1,\"encoding\":\"base64\"}]}";
+        + "\",{\"commitment\":\"confirmed\",\"maxSupportedTransactionVersion\":2,\"encoding\":\"base64\"}]}";
   }
 
   private static JsonRpcException joinExpectingRpcException(final Runnable join) {
@@ -250,7 +250,8 @@ final class V1SendRpcRequestTests extends RpcRequestTests {
     assertEquals(64 * 1024 * 1024, skeleton.accountDataSizeLimit());
     assertEquals(5_000L, skeleton.priorityFeeLamports());
     assertThrows(IllegalStateException.class, () -> transaction.setComputeUnitLimit(150),
-        "a cleared slot cannot be updated in place");
+        "a cleared slot cannot be updated in place"
+    );
 
     registerRequest(
         sendRequest(transaction.base64EncodeToString(), "\"preflightCommitment\":\"confirmed\",\"maxRetries\":1"),

@@ -10,6 +10,7 @@ import software.sava.core.encoding.ByteUtil;
 import software.sava.core.rpc.Filter;
 import software.sava.core.tx.Instruction;
 import software.sava.core.tx.Transaction;
+import software.sava.core.tx.TransactionSkeleton;
 import software.sava.rpc.json.http.request.BlockTxDetails;
 import software.sava.rpc.json.http.request.Commitment;
 import software.sava.rpc.json.http.request.LargestAccountsFilter;
@@ -17,6 +18,7 @@ import software.sava.rpc.json.http.response.AccountInfo;
 import software.sava.rpc.json.http.response.Context;
 import software.sava.rpc.json.http.response.IxError;
 import software.sava.rpc.json.http.response.TransactionError;
+import software.sava.rpc.json.http.response.Tx;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -26,6 +28,7 @@ import java.util.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
 import static software.sava.rpc.json.http.client.ParseRpcResponseTests.readFileString;
+import static software.sava.rpc.json.http.client.ParseRpcResponseTests.readJsonFile;
 
 final class RoundTripRpcRequestTests extends RpcRequestTests {
 
@@ -1005,7 +1008,7 @@ final class RoundTripRpcRequestTests extends RpcRequestTests {
     final var txSignature = "49aroTSh9ehQ4q5WXXwLWorGcJXmpUkf8ty5nWfjXc6HoB1Grq45nRNxi5ngtRhN7zb9fGnVKM8FvKF9gg5hy8ca";
 
     registerRequest("""
-        {"jsonrpc":"2.0","id":911,"method":"getTransaction","params":["%s",{"commitment":"confirmed","maxSupportedTransactionVersion":1,"encoding":"base64"}]}""".formatted(txSignature), """
+        {"jsonrpc":"2.0","id":911,"method":"getTransaction","params":["%s",{"commitment":"confirmed","maxSupportedTransactionVersion":2,"encoding":"base64"}]}""".formatted(txSignature), """
         {"jsonrpc":"2.0","result":{"blockTime":1783958450,"meta":{"computeUnitsConsumed":2100,"costUnits":3465,"err":null,"fee":5000,"innerInstructions":[],"loadedAddresses":{"readonly":[],"writable":[]},"logMessages":["Program Vote111111111111111111111111111111111111111 invoke [1]","Program Vote111111111111111111111111111111111111111 success"],"postBalances":[35696986359,370164402,1],"postTokenBalances":[],"preBalances":[35696991359,370164402,1],"preTokenBalances":[],"rewards":[],"status":{"Ok":null}},"slot":432674372,"transaction":["AZ10DEU4Cx/7Wz0hfgSBv611o/M0IbBBiHEz1+u8Def5X5olVQBPCJwAU7vAe3cHAWgJCBFZlkT5F3y6lqKfjwsBAAEDG/DgbsI0C9boBnk4XisMmoQA7OtSuLN0M3UeIQzH3GTsrOfsoxxvoBrDjsS+XKKxY6f1+u+wvdkfXobqS0TzIwdhSB01dHS7fE12JOvTvbPYNV5z0RBD/A2jU4AAAAAAuBYPDxl6rC7XQsWlhL08FOLnN+4cFCZIP9ZUVS7jJUwBAgIBAJQBDgAAACQWyhkAAAAAHwEfAR4BHQEcARsBGgEZARgBFwEWARUBFAETARIBEQEQAQ8BDgENAQwBCwEKAQkBCAEHAQYBBQEEAQMBAgEBhDS9Ak3W+EXJYB7nN8pC8/9LHbmVTRk2Zw58n7nYC78BswtVagAAAACE2G8ZeCyZEzWLLSFSoYHv4I8HDiH47L/BH7C9cJJg3g==","base64"],"transactionIndex":1981,"version":"legacy"},"id":1}"""
     );
 
@@ -1030,7 +1033,7 @@ final class RoundTripRpcRequestTests extends RpcRequestTests {
   void getTransactionUnknownSignatureYieldsAHollowTx() {
     final var txSignature = "49aroTSh9ehQ4q5WXXwLWorGcJXmpUkf8ty5nWfjXc6HoB1Grq45nRNxi5ngtRhN7zb9fGnVKM8FvKF9gg5hy8ca";
     registerRequest("""
-        {"jsonrpc":"2.0","id":913,"method":"getTransaction","params":["%s",{"commitment":"confirmed","maxSupportedTransactionVersion":1,"encoding":"base64"}]}""".formatted(txSignature), """
+        {"jsonrpc":"2.0","id":913,"method":"getTransaction","params":["%s",{"commitment":"confirmed","maxSupportedTransactionVersion":2,"encoding":"base64"}]}""".formatted(txSignature), """
         {"jsonrpc":"2.0","result":null,"id":1}"""
     );
 
@@ -1056,7 +1059,7 @@ final class RoundTripRpcRequestTests extends RpcRequestTests {
     final var txSignature = "2ToHAkydxvLtd4WufbyK7hVtCtQbXXPVkrByh1jjUGYupddy1ApA3tf22K9jCu915acGvW84rJmnLf2wvJDztNL5";
 
     registerRequest("""
-        {"jsonrpc":"2.0","id":912,"method":"getTransaction","params":["%s",{"commitment":"confirmed","maxSupportedTransactionVersion":1,"encoding":"base64"}]}""".formatted(txSignature), """
+        {"jsonrpc":"2.0","id":912,"method":"getTransaction","params":["%s",{"commitment":"confirmed","maxSupportedTransactionVersion":2,"encoding":"base64"}]}""".formatted(txSignature), """
         {"jsonrpc":"2.0","result":{"blockTime":1787585794,"meta":{"computeUnitsConsumed":150,"costUnits":1481,"err":null,"fee":10000,"innerInstructions":[],"loadedAddresses":{"readonly":[],"writable":[]},"logMessages":["Program 11111111111111111111111111111111 invoke [1]","Program 11111111111111111111111111111111 success"],"postBalances":[998990000,1000000,1],"postTokenBalances":[],"preBalances":[1000000000,0,1],"preTokenBalances":[],"rewards":[],"status":{"Ok":null}},"slot":943,"transaction":["gQEAAR8AAAAcJpmE5WQDuTTNlRpHkFmZc/U8i2jMDeJFzW9yxlkcVgEDDd/kWT3I9NuNLkTkoEr6wX0XQtIXymFIK98TH6bY346bcy9z9H+e6Q2yk3MFuWR4Vigj7dUr+1dDje0/75uDWwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiBMAAAAAAAAgTgAAAAABAAAAAQACAgwAAAECAAAAQEIPAAAAAABJIGI0jDFLk4JUIF8oJLfQT5R7Fk7dRHWUFN/nSLd3OLSM5cQ3Zgdt8wMEgOQOsFCnoZuC9u4En4JPd94NoaEO","base64"],"transactionIndex":1,"version":1},"id":3}"""
     );
 
@@ -1119,7 +1122,7 @@ final class RoundTripRpcRequestTests extends RpcRequestTests {
   @Test
   void getBlockWithV1Transaction() {
     registerRequest("""
-            {"jsonrpc":"2.0","id":753,"method":"getBlock","params":[6,{"encoding":"base64","commitment":"confirmed","transactionDetails":"full","rewards":false,"maxSupportedTransactionVersion":1}]}""",
+            {"jsonrpc":"2.0","id":753,"method":"getBlock","params":[6,{"encoding":"base64","commitment":"confirmed","transactionDetails":"full","rewards":false,"maxSupportedTransactionVersion":2}]}""",
         readFileString("getBlock-v1-agave-4.2.1.json")
     );
 
@@ -1205,7 +1208,7 @@ final class RoundTripRpcRequestTests extends RpcRequestTests {
   @Test
   void getBlockWithDevnetV1Transaction() {
     registerRequest("""
-            {"jsonrpc":"2.0","id":754,"method":"getBlock","params":[495643187,{"encoding":"base64","commitment":"confirmed","transactionDetails":"full","rewards":false,"maxSupportedTransactionVersion":1}]}""",
+            {"jsonrpc":"2.0","id":754,"method":"getBlock","params":[495643187,{"encoding":"base64","commitment":"confirmed","transactionDetails":"full","rewards":false,"maxSupportedTransactionVersion":2}]}""",
         readFileString("getBlock-v1-devnet-4.3.0-beta.3.json")
     );
 
@@ -1350,6 +1353,124 @@ final class RoundTripRpcRequestTests extends RpcRequestTests {
     assertEquals(6_889L, v0Entry.meta().costUnits());
     assertTrue(v0Entry.meta().loadedAddresses().writable().isEmpty());
     assertTrue(v0Entry.meta().loadedAddresses().readonly().isEmpty());
+  }
+
+  /// A `getBlock` whose only transaction is SIMD-0759 v2: a System transfer signed by one Ed25519
+  /// typed signer.
+  ///
+  /// Captured 2026-12-18 from `https://edgenet.solana.com` (a development build reporting
+  /// 5.0.0-alpha.2, genesis `wnK3YuJPu95kQmNkCsSNZVphQBANPDxqXVrwBQndFWk`) for slot 3,426, by the
+  /// request this test registers; `rpc_response_data/getBlock-v2-edgenet-5.0.0-alpha.2.json` is the
+  /// body as the node sent it. Asked with `maxSupportedTransactionVersion` 1, the same node refused
+  /// the block with -32015.
+  @Test
+  void getBlockWithV2Transaction() {
+    registerRequest("""
+            {"jsonrpc":"2.0","id":755,"method":"getBlock","params":[3426,{"encoding":"base64","commitment":"confirmed","transactionDetails":"full","rewards":false,"maxSupportedTransactionVersion":2}]}""",
+        readFileString("getBlock-v2-edgenet-5.0.0-alpha.2.json")
+    );
+
+    final var block = rpcClient.getBlock(3_426L, BlockTxDetails.full, false).join();
+    assertEquals(3_422L, block.blockHeight());
+    assertEquals("5ooV2PHQCZruC5LxVXUakifQbmFe9YJz9ACHPqdyjzs3", block.blockHash());
+
+    final var transactions = block.transactions();
+    assertEquals(1, transactions.size());
+    final var entry = transactions.getFirst();
+    assertEquals(2, entry.version());
+    assertFalse(entry.isLegacy());
+    assertEquals(5_000L, entry.meta().fee());
+    assertEquals(List.of(1_000_000_000L, 0L, 1L), entry.meta().preBalances());
+    assertEquals(List.of(998_995_000L, 1_000_000L, 1L), entry.meta().postBalances());
+
+    final var skeleton = Objects.requireNonNull(entry.skeleton());
+    assertEquals(2, skeleton.version());
+    assertEquals(1, skeleton.numSignatures());
+    assertEquals(3, skeleton.numAccounts());
+    assertEquals("3ZCvZrN4eRaxqcwsde3iuSwU7i5n9zYvNuUih3vyxVpF", skeleton.feePayer().toBase58());
+  }
+
+  private static String getTransactionRequest(final String id) {
+    return """
+        {"jsonrpc":"2.0","id":1,"method":"getTransaction","params":["%s",{"commitment":"confirmed","maxSupportedTransactionVersion":2,"encoding":"base64"}]}""".formatted(id);
+  }
+
+  /// The `rpc_response_data/*-v2-edgenet-5.0.0-alpha.2-*.json` files are the answers
+  /// `https://edgenet.solana.com` (5.0.0-alpha.2) gave on 2026-12-19, asked by the hex id
+  /// `sendTransaction` had returned. t1 has one Ed25519 signer.
+  @Test
+  void getTransactionV2WithAnEd25519Signer() {
+    // The id the node returned from sendTransaction for t1.
+    final var id = "3b6f2a5736d75d23bf77aed83648019200d4dbebe17a07738d0c8d97953a46b7";
+    registerRequest(getTransactionRequest(id), readFileString("getTransaction-v2-edgenet-5.0.0-alpha.2-t1_ed25519.json"));
+
+    final var tx = rpcClient.getTransaction(id).join();
+    assertEquals(932_947L, tx.slot());
+    assertEquals(1_797_714_808L, tx.blockTime().orElseThrow());
+    assertEquals(OptionalInt.of(0), tx.transactionIndex());
+    assertEquals(2, tx.version());
+    assertFalse(tx.isLegacy());
+    assertNull(tx.meta().error());
+    assertEquals(5_000L, tx.meta().fee());
+    assertEquals(150, tx.meta().computeUnitsConsumed());
+    assertEquals(1_481L, tx.meta().costUnits());
+    assertEquals(List.of(2_000_000_000L, 0L, 1L), tx.meta().preBalances());
+    assertEquals(List.of(1_899_995_000L, 100_000_000L, 1L), tx.meta().postBalances());
+
+    // A 164-byte message, then one Ed25519 entry: scheme 0x00 and a 64-byte signature.
+    final byte[] data = tx.data();
+    assertEquals(164 + 65, data.length);
+    assertEquals(0, data[164]);
+    final var skeleton = TransactionSkeleton.deserializeSkeleton(data);
+    assertEquals(2, skeleton.version());
+    assertEquals(1, skeleton.numSignatures());
+    assertEquals(id, skeleton.id());
+    assertTrue(skeleton.feePayer().verifySignature(data, 0, 164, Arrays.copyOfRange(data, 165, 229)));
+  }
+
+  /// t4 has an ML-DSA-44 fee payer and an Ed25519 signer.
+  @Test
+  void getTransactionV2WithAnMlDsa44AndAnEd25519Signer() {
+    final var id = readJsonFile("sendTransaction-v2-edgenet-5.0.0-alpha.2-t4_mldsa_then_ed25519.json").readString();
+    registerRequest(getTransactionRequest(id), readFileString("getTransaction-v2-edgenet-5.0.0-alpha.2-t4_mldsa_then_ed25519.json"));
+
+    final var tx = rpcClient.getTransaction(id).join();
+    assertEquals(932_976L, tx.slot());
+    assertEquals(1_797_714_814L, tx.blockTime().orElseThrow());
+    assertEquals(OptionalInt.of(0), tx.transactionIndex());
+    assertEquals(2, tx.version());
+    assertNull(tx.meta().error());
+    assertEquals(10_000L, tx.meta().fee());
+    assertEquals(150, tx.meta().computeUnitsConsumed());
+    assertEquals(2_201L, tx.meta().costUnits());
+    assertEquals(List.of(1_999_990_000L, 100_000_000L, 1L), tx.meta().preBalances());
+    assertEquals(List.of(1_999_980_000L, 100_000_000L, 1L), tx.meta().postBalances());
+
+    // A 164-byte message, an ML-DSA-44 entry (scheme 0x01, bump, 1,312-byte public key, 2,420-byte
+    // signature), then an Ed25519 entry.
+    final byte[] data = tx.data();
+    final int ed25519Entry = 164 + 3_734;
+    assertEquals(ed25519Entry + 65, data.length);
+    assertEquals(1, data[164]);
+    assertEquals(0, data[ed25519Entry]);
+    final var skeleton = TransactionSkeleton.deserializeSkeleton(data);
+    assertEquals(2, skeleton.version());
+    assertEquals(2, skeleton.numSignatures());
+    assertEquals(id, skeleton.id());
+    assertTrue(skeleton.parseSignerPublicKeys()[1].verifySignature(
+        data, 0, 164, Arrays.copyOfRange(data, ed25519Entry + 1, data.length)
+    ));
+  }
+
+  @Test
+  void sendTransactionReturnsTheV2IdTheNodeGave() {
+    final byte[] t4 = Tx.parse(readJsonFile("getTransaction-v2-edgenet-5.0.0-alpha.2-t4_mldsa_then_ed25519.json")).data();
+    final var base64 = Base64.getEncoder().encodeToString(t4);
+    registerRequest("""
+            {"jsonrpc":"2.0","id":1,"method":"sendTransaction","params":["%s",{"encoding":"base64","preflightCommitment":"confirmed","maxRetries":1}]}""".formatted(base64),
+        readFileString("sendTransaction-v2-edgenet-5.0.0-alpha.2-t4_mldsa_then_ed25519.json")
+    );
+    assertEquals("bbf920bba80b22cfdb3c98fe93efa51a40312b5605d28cad8dcf90034d57a710", rpcClient.sendTransaction(base64).join());
   }
 
   @Test

@@ -11,6 +11,7 @@ import software.sava.core.tx.Transaction;
 import javax.crypto.AEADBadTagException;
 import java.io.StringReader;
 import java.math.BigInteger;
+import java.security.GeneralSecurityException;
 import java.security.InvalidKeyException;
 import java.security.PrivateKey;
 import java.security.ProviderException;
@@ -362,10 +363,10 @@ final class SignerTest {
     }
   }
 
-  /// The JCA form wraps the given keys as they are: the signer returns the given [PublicKey]
-  /// and [PrivateKey] instances, and its signatures verify under that public key.
+  /// The JCA form returns the given [PublicKey] instance and signs with the given [PrivateKey]:
+  /// its signature is the JDK's under that key and verifies under that public key.
   @Test
-  void javaKeyPairCreatesASignerForTheGivenKeys() {
+  void javaKeyPairCreatesASignerForTheGivenKeys() throws GeneralSecurityException {
     final byte[] keyPair = fixedKeyPair();
     final var publicKey = PublicKey.fromBase58Encoded(FIXED_PUBLIC_KEY);
     final PrivateKey privateKey = KeyPairSigner.generatePrivateKey(Arrays.copyOfRange(keyPair, 0, KEY_LENGTH));
@@ -374,7 +375,15 @@ final class SignerTest {
     assertSame(publicKey, signer.publicKey());
     assertSame(privateKey, signer.privateKey());
     final byte[] message = "java key pair".getBytes(UTF_8);
-    assertTrue(publicKey.verifySignature(message, signer.sign(message)));
+    final var jdk = Signature.getInstance("Ed25519");
+    jdk.initSign(privateKey);
+    jdk.update(message);
+    final byte[] signature = signer.sign(message);
+    assertArrayEquals(jdk.sign(), signature);
+    assertTrue(publicKey.verifySignature(message, signature));
+
+    final var otherKey = KeyPairSigner.generatePrivateKey(new byte[KEY_LENGTH]);
+    assertFalse(Arrays.equals(signature, Signer.createFromKeyPair(publicKey, otherKey).sign(message)));
   }
 
   @Test

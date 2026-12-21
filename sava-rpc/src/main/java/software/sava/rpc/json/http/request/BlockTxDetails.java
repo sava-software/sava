@@ -13,7 +13,8 @@ public enum BlockTxDetails {
   signatures,
   /// Each transaction's signatures and annotated account keys with reduced status metadata, and
   /// no instruction payloads; see [software.sava.rpc.json.http.response.BlockTx#accountKeys()].
-  /// Like `full`, the request names the client's maximum supported transaction version, which the
-  /// node enforces for this mode as well.
+  /// The request names the highest transaction version the client reads in this shape, which the
+  /// node enforces for this mode as well. It is lower than `full`'s: a block that holds a v2
+  /// transaction is served in `full` and refused here.
   accounts
 }

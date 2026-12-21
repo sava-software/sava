@@ -16,7 +16,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -178,13 +177,12 @@ final class V1MessageConformanceTests {
 
       // The signed payload is VersionedMessage::serialize(), which includes the 0x81 prefix. Sign
       // the zeroed wire and require Rust's exact ed25519 bytes back in Rust's exact slots. The
-      // seeds are recorded in reverse slot order, so the by-key Collection overload has to place
-      // them; a List would select the positional overload instead.
+      // seeds are recorded in reverse slot order, so signing by key has to place them.
       final byte[] unsigned = wire.clone();
       Arrays.fill(unsigned, vector.signatureBlockOffset(), unsigned.length, (byte) 0);
       final var transaction = TransactionSkeleton.deserializeSkeleton(unsigned).createTransaction();
       final List<Signer> signers = vector.signerSeeds().stream().map(Signer::createFromPrivateKey).toList();
-      transaction.sign((Collection<Signer>) signers);
+      transaction.sign(signers);
       assertArrayEquals(wire, transaction.serialized(), vector.id() + " signed transaction bytes");
       assertEquals(Base58.encode(vector.signatures().getFirst()), transaction.getBase58Id(), vector.id());
     }

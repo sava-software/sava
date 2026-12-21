@@ -210,8 +210,16 @@ final class TransactionFactoryTests {
     assertEquals(1, skeleton.numIndexedAccounts());
     assertEquals(skeleton.numAccounts() - 1, skeleton.numIncludedAccounts());
 
-    final var rebuilt = skeleton.createTransaction(table);
+    final var rebuilt = skeleton.createTransaction(skeleton.parseAccounts(table));
     assertArrayEquals(tx.serialized(), rebuilt.serialized());
+
+    // The wrap does not hold the table: changing it builds a legacy message with the account inline.
+    // The appended instruction names no account, so the account can only come from the wrap.
+    final var noAccounts = Instruction.createInstruction(PROGRAM, List.of(), new byte[]{9});
+    final var changed = TransactionSkeleton.deserializeSkeleton(rebuilt.appendIx(noAccounts).serialized());
+    assertTrue(changed.isLegacy());
+    assertEquals(0, changed.numIndexedAccounts());
+    assertTrue(Arrays.stream(changed.parseAccounts()).anyMatch(meta -> meta.publicKey().equals(READ_ACCOUNT)));
 
     final var accounts = skeleton.parseAccounts(table);
     assertTrue(Arrays.stream(accounts).anyMatch(meta -> meta.publicKey().equals(READ_ACCOUNT)),
@@ -257,7 +265,7 @@ final class TransactionFactoryTests {
     final var skeleton = TransactionSkeleton.deserializeSkeleton(tx.serialized());
     assertRichShapeHeader(skeleton);
     assertArrayEquals(new PublicKey[]{ALT_ADDRESS}, skeleton.lookupTableAccounts());
-    assertArrayEquals(tx.serialized(), skeleton.createTransaction(table).serialized());
+    assertArrayEquals(tx.serialized(), skeleton.createTransaction(skeleton.parseAccounts(table)).serialized());
 
     final var parsed = skeleton.parseAccounts(table);
     for (final var expected : List.of(
@@ -284,7 +292,7 @@ final class TransactionFactoryTests {
     final var skeleton = TransactionSkeleton.deserializeSkeleton(tx.serialized());
     assertRichShapeHeader(skeleton);
     assertArrayEquals(new PublicKey[]{ALT_ADDRESS, ALT_ADDRESS_2}, skeleton.lookupTableAccounts());
-    assertArrayEquals(tx.serialized(), skeleton.createTransaction(tableMetas).serialized());
+    assertArrayEquals(tx.serialized(), skeleton.createTransaction(skeleton.parseAccounts(Map.of(ALT_ADDRESS, table1, ALT_ADDRESS_2, table2))).serialized());
   }
 
   @Test
@@ -421,7 +429,7 @@ final class TransactionFactoryTests {
     assertTrue(skeleton.isVersioned());
     assertEquals(2, skeleton.numIndexedAccounts());
     assertEquals(skeleton.numAccounts() - 2, skeleton.numIncludedAccounts());
-    assertArrayEquals(tx.serialized(), skeleton.createTransaction(table).serialized());
+    assertArrayEquals(tx.serialized(), skeleton.createTransaction(skeleton.parseAccounts(table)).serialized());
 
     final var parsed = skeleton.parseAccounts(table);
     for (final var expected : List.of(FEE_PAYER, PROGRAM, TABLE_WRITE, TABLE_WRITE_2, MSG_READ)) {
@@ -447,7 +455,7 @@ final class TransactionFactoryTests {
     assertTrue(skeleton.isVersioned());
     assertEquals(2, skeleton.numIndexedAccounts());
     assertArrayEquals(new PublicKey[]{ALT_ADDRESS, ALT_ADDRESS_2}, skeleton.lookupTableAccounts());
-    assertArrayEquals(tx.serialized(), skeleton.createTransaction(tableMetas).serialized());
+    assertArrayEquals(tx.serialized(), skeleton.createTransaction(skeleton.parseAccounts(Map.of(ALT_ADDRESS, table1, ALT_ADDRESS_2, table2))).serialized());
   }
 
   @Test

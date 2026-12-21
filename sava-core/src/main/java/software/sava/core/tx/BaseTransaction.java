@@ -38,7 +38,8 @@ abstract class BaseTransaction implements Transaction {
   ///
   /// @throws IllegalArgumentException if a legacy/v0 buffer declares a signer but cannot hold one
   ///                                  signature, or a v1 buffer cannot hold every declared
-  ///                                  signature or its message does not end where they begin
+  ///                                  signature or its message does not end where they begin, or
+  ///                                  the buffer is a v2 transaction
   static int feePayerSignatureOffset(final byte[] signedTransaction) {
     final int numSigners;
     final int signaturesOffset;
@@ -46,6 +47,7 @@ abstract class BaseTransaction implements Transaction {
       numSigners = signedTransaction[1] & 0xFF;
       signaturesOffset = V1TransactionSkeleton.requireSignatureBlockOffset(signedTransaction);
     } else {
+      V2TransactionSkeleton.requireNotV2(signedTransaction);
       numSigners = signedTransaction[0];
       signaturesOffset = 1;
       if (numSigners != 0 && signedTransaction.length < 1 + SIGNATURE_LENGTH) {
@@ -86,6 +88,10 @@ abstract class BaseTransaction implements Transaction {
 
   // Returns the byte offset of the signature for the given signer index.
   protected abstract int signatureOffset(final int signerIndex);
+
+  protected int signatureLength(final int signerIndex) {
+    return SIGNATURE_LENGTH;
+  }
 
   // Writes the signature count for formats which serialize it before the signatures (legacy/v0).
   protected abstract void recordNumSignatures(final int numSignatures);
@@ -143,8 +149,23 @@ abstract class BaseTransaction implements Transaction {
   }
 
   @Override
-  public final byte[] getId() {
+  public byte[] getId() {
     return Transaction.getId(this.data);
+  }
+
+  @Override
+  public SignatureSlot signatureSlot(final int signerIndex) {
+    requireSignerIndex(signerIndex);
+    return new SignatureSlot(messageOffset(), messageLength(), signatureOffset(signerIndex), signatureLength(signerIndex));
+  }
+
+  final void requireSignerIndex(final int index) {
+    final int numSigners = numSigners();
+    if (index < 0 || index >= numSigners) {
+      throw new IllegalArgumentException(String.format(
+          "Invalid signer index %d for transaction with %d required signers.", index, numSigners
+      ));
+    }
   }
 
   private int signerIndex(final Signer signer) {
@@ -166,31 +187,36 @@ abstract class BaseTransaction implements Transaction {
   }
 
   @Override
-  public final void sign(final int index, final Signer signer) {
-    final int numSigners = numSigners();
-    if (index < 0 || index >= numSigners) {
-      throw new IllegalArgumentException(String.format(
-          "Invalid signer index %d for transaction with %d required signers.", index, numSigners
-      ));
-    }
+  public void sign(final int index, final Signer signer) {
+    requireSignerIndex(index);
     Transaction.sign(signer, this.data, messageOffset(), messageLength(), signatureOffset(index));
   }
 
   @Override
-  @SuppressWarnings("removal") // Required implementation of the retained positional signing API.
-  public final void sign(final SequencedCollection<Signer> signers) {
+  public void signInOrder(final SequencedCollection<? extends Signer> signers) {
     final int numSigners = signers.size();
     if (numSigners != this.numSigners()) {
       throw new IllegalArgumentException(String.format("Expected %d signers, only passed %d.", this.numSigners(), numSigners));
     }
     recordNumSignatures(numSigners);
-    Transaction.signInOrder(signers, this.data, messageOffset(), messageLength(), signatureOffset(0));
+    signInOrder(signers, this.data, messageOffset(), messageLength(), signatureOffset(0));
   }
 
   @Override
-  public final void sign(final Collection<Signer> signers) {
+  public void sign(final Collection<? extends Signer> signers) {
     final Signer[] signerArray = signers.toArray(Signer[]::new);
-    final int passedSigners = signerArray.length;
+    final int[] signerIndexes = signerIndexes(signerArray);
+    recordNumSignatures(signerArray.length);
+    int i = 0;
+    for (final var signer : signerArray) {
+      sign(signerIndexes[i++], signer);
+    }
+  }
+
+  /// Returns the required-signer index of each of `signers`, which must be exactly the required
+  /// signers.
+  final int[] signerIndexes(final Signer[] signers) {
+    final int passedSigners = signers.length;
     final int numSigners = numSigners();
     if (passedSigners != numSigners) {
       throw new IllegalArgumentException(String.format(
@@ -200,7 +226,7 @@ abstract class BaseTransaction implements Transaction {
     final int[] signerIndexes = new int[passedSigners];
     final boolean[] seenSignerIndexes = new boolean[passedSigners];
     int i = 0;
-    for (final var signer : signerArray) {
+    for (final var signer : signers) {
       final int signerIndex = signerIndex(signer);
       if (seenSignerIndexes[signerIndex]) {
         throw new IllegalArgumentException("Duplicate signer " + signer.publicKey());
@@ -208,17 +234,24 @@ abstract class BaseTransaction implements Transaction {
       seenSignerIndexes[signerIndex] = true;
       signerIndexes[i++] = signerIndex;
     }
+    return signerIndexes;
+  }
 
-    recordNumSignatures(passedSigners);
-    i = 0;
-    for (final var signer : signerArray) {
-      sign(signerIndexes[i++], signer);
+  // Legacy, v0 and v1: a signature slot is 64 bytes, whatever a signer returns.
+  static void signInOrder(final SequencedCollection<? extends Signer> signers,
+                          final byte[] out,
+                          final int msgOffset,
+                          final int msgLen,
+                          int sigOffset) {
+    for (final var signer : signers) {
+      signer.sign(out, msgOffset, msgLen, sigOffset);
+      sigOffset += SIGNATURE_LENGTH;
     }
   }
 
-  static void signInOrder(final SequencedCollection<Signer> signers,
+  static void signInOrder(final SequencedCollection<? extends Signer> signers,
                           final byte[] out,
-                          final boolean allowPartialV1) {
+                          final boolean allowPartial) {
     final int numSigners = signers.size();
     if (V1Transaction.isV1(out)) {
       // A v1 message's signature count is fixed in its header, not implied by the caller's
@@ -226,18 +259,20 @@ abstract class BaseTransaction implements Transaction {
       // over-supplied, write signature bytes over the tail of the message, so validate first.
       final int numRequiredSignatures = out[1] & 0xFF;
       // Only the single-signer convenience may fill just the v1 fee payer slot.
-      if (!allowPartialV1 && numSigners != numRequiredSignatures) {
+      if (!allowPartial && numSigners != numRequiredSignatures) {
         throw new IllegalArgumentException(String.format(
             "Expected %d signers, only passed %d.", numRequiredSignatures, numSigners
         ));
       }
       final int sigOffset = V1TransactionSkeleton.requireSignatureBlockOffset(out);
-      Transaction.signInOrder(signers, out, 0, sigOffset, sigOffset);
+      signInOrder(signers, out, 0, sigOffset, sigOffset);
+    } else if (V2TransactionSkeleton.isV2(out)) {
+      V2Transaction.signInOrder(signers, out, allowPartial);
     } else {
       requireSignerCount(out, numSigners);
       final int sigLen = 1 + (numSigners * Transaction.SIGNATURE_LENGTH);
       final int msgLen = out.length - sigLen;
-      Transaction.signInOrder(signers, out, sigLen, msgLen, 1);
+      signInOrder(signers, out, sigLen, msgLen, 1);
     }
   }
 

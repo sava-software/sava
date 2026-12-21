@@ -147,10 +147,9 @@ final class SigningCountTests {
     assertLegacySlotVerifies(data, 1, signerB);
   }
 
-  /// The positional `sign(SequencedCollection)` overload restamps the count it validated against.
+  /// The positional `signInOrder(SequencedCollection)` restamps the count it validated against.
   @Test
-  @SuppressWarnings("removal") // Pins the published positional overload's count update.
-  void signSequencedRestampsTheSerializedSignatureCount() {
+  void signInOrderRestampsTheSerializedSignatureCount() {
     final var feePayer = signer(11);
     final var signerB = signer(22);
 
@@ -158,9 +157,8 @@ final class SigningCountTests {
     final byte[] data = tx.serialized();
     staleTheSerializedSignatureCount(tx);
 
-    final SequencedCollection<Signer> inOrder = List.of(feePayer, signerB);
-    tx.sign(inOrder);
-    assertEquals(2, data[0], "sign(SequencedCollection) must rewrite the serialized signature count");
+    tx.signInOrder(List.of(feePayer, signerB));
+    assertEquals(2, data[0], "signInOrder(SequencedCollection) must rewrite the serialized signature count");
     assertLegacySlotVerifies(data, 0, feePayer);
     assertLegacySlotVerifies(data, 1, signerB);
   }
@@ -176,8 +174,6 @@ final class SigningCountTests {
     final byte[] data = tx.serialized();
     staleTheSerializedSignatureCount(tx);
 
-    // A Collection static type is required to select the by-key overload; List binds to the
-    // SequencedCollection one.
     final Collection<Signer> outOfOrder = List.of(signerB, feePayer);
     tx.sign(outOfOrder);
     assertEquals(2, data[0], "sign(Collection) must rewrite the serialized signature count");
@@ -191,7 +187,6 @@ final class SigningCountTests {
   /// while signing would change the very bytes being signed. Every signing path must therefore
   /// leave the header byte-identical.
   @Test
-  @SuppressWarnings("removal") // Every published signing path must preserve the v1 header.
   void v1SigningNeverRewritesTheHeaderSignatureCount() {
     final var feePayer = signer(11);
     final var signerB = signer(22);
@@ -205,8 +200,7 @@ final class SigningCountTests {
     tx.sign(feePayer);
     assertArrayEquals(header, Arrays.copyOfRange(data, 0, V1_ACCOUNTS_OFFSET));
 
-    final SequencedCollection<Signer> inOrder = List.of(feePayer, signerB);
-    tx.sign(inOrder);
+    tx.signInOrder(List.of(feePayer, signerB));
     assertArrayEquals(header, Arrays.copyOfRange(data, 0, V1_ACCOUNTS_OFFSET));
 
     final Collection<Signer> outOfOrder = List.of(signerB, feePayer);
@@ -534,13 +528,17 @@ final class SigningCountTests {
     }
 
     @Override
-    public void sign(final Collection<Signer> signers) {
+    public void sign(final Collection<? extends Signer> signers) {
       throw new UnsupportedOperationException();
     }
 
     @Override
-    @SuppressWarnings("removal") // Required by the existing Transaction implementation contract.
-    public void sign(final SequencedCollection<Signer> signers) {
+    public void signInOrder(final SequencedCollection<? extends Signer> signers) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public SignatureSlot signatureSlot(final int signerIndex) {
       throw new UnsupportedOperationException();
     }
 

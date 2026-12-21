@@ -8,7 +8,6 @@ import software.sava.core.encoding.Base58;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.security.interfaces.EdECPrivateKey;
 import java.util.Arrays;
 import java.util.HexFormat;
 
@@ -346,8 +345,7 @@ final class SignerOutOfContractTests {
       assertArrayEquals(PUBLIC_KEY, signer.publicKey().toByteArray());
       assertEquals(PUBLIC_KEY_BASE58, signer.publicKey().toBase58());
       assertArrayEquals(EMPTY_MESSAGE_SIGNATURE, signer.sign(new byte[0]));
-      // the key object the signer hands out, and a signer made from it later, still have the key
-      assertArrayEquals(PRIVATE_KEY, ((EdECPrivateKey) signer.privateKey()).getBytes().orElseThrow());
+      // a signer made later from the key it keeps still has the key
       assertArrayEquals(EMPTY_MESSAGE_SIGNATURE, signer.createDedicatedSigner().sign(new byte[0]));
     }
   }

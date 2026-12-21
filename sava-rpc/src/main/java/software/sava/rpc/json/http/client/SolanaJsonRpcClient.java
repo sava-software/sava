@@ -34,7 +34,11 @@ import static software.sava.rpc.json.http.response.AccountInfo.BYTES_IDENTITY;
 
 final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements SolanaRpcClient {
 
-  static final int MAX_SUPPORTED_TRANSACTION_VERSION = 1;
+  static final int MAX_SUPPORTED_TRANSACTION_VERSION = 2;
+  // How a node writes a v2 transaction's signatures in the `accounts` shape is not settled: as
+  // strings in one revision, as objects in a later one. Until it is, that shape is asked for
+  // without v2, and a block that holds one is refused by the node, not by the parser.
+  static final int MAX_SUPPORTED_ACCOUNTS_TRANSACTION_VERSION = 1;
 
   static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(8);
   static final Duration PROGRAM_ACCOUNTS_TIMEOUT = Duration.ofSeconds(120);
@@ -298,8 +302,10 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
                                            final long slot,
                                            final BlockTxDetails blockTxDetails,
                                            final boolean rewards) {
-    final var maxSupportedTransactionVersion = blockTxDetails == BlockTxDetails.full || blockTxDetails == BlockTxDetails.accounts
+    final var maxSupportedTransactionVersion = blockTxDetails == BlockTxDetails.full
         ? ",\"maxSupportedTransactionVersion\":" + MAX_SUPPORTED_TRANSACTION_VERSION
+        : blockTxDetails == BlockTxDetails.accounts
+        ? ",\"maxSupportedTransactionVersion\":" + MAX_SUPPORTED_ACCOUNTS_TRANSACTION_VERSION
         : "";
     return sendPostRequest(BLOCK, format("""
                 {"jsonrpc":"2.0","id":%d,"method":"getBlock","params":[%d,{"encoding":"base64","commitment":"%s","transactionDetails":"%s","rewards":%b%s}]}""",
@@ -1751,7 +1757,7 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
 
   @Override
   public CompletableFuture<String> sendTransaction(final Transaction transaction,
-                                                   final SequencedCollection<Signer> signers,
+                                                   final SequencedCollection<? extends Signer> signers,
                                                    final byte[] recentBlockHash) {
     return sendTransaction(defaultCommitment, transaction, signers, recentBlockHash);
   }
@@ -1759,7 +1765,7 @@ final class SolanaJsonRpcClient extends BaseSolanaJsonRpcClient implements Solan
   @Override
   public CompletableFuture<String> sendTransaction(final Commitment preflightCommitment,
                                                    final Transaction transaction,
-                                                   final SequencedCollection<Signer> signers,
+                                                   final SequencedCollection<? extends Signer> signers,
                                                    final byte[] recentBlockHash) {
     final var base64SignedTx = transaction.signInOrderAndBase64Encode(recentBlockHash, signers);
     return sendTransaction(preflightCommitment, base64SignedTx);

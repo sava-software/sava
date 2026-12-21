@@ -27,7 +27,8 @@ public interface Transaction {
   ///                                  zero
   /// @throws IllegalArgumentException if `signedTransaction` is too short for its fee payer
   ///                                  signature, or a v1 buffer cannot hold every declared
-  ///                                  signature or its message does not end where they begin
+  ///                                  signature or its message does not end where they begin, or
+  ///                                  it is a v2 transaction
   /// @throws ArrayIndexOutOfBoundsException if `signedTransaction` is empty or holds only the v1
   ///                                        version byte
   static String getBase58Id(final byte[] signedTransaction) {
@@ -35,8 +36,15 @@ public interface Transaction {
     return Base58.encode(signedTransaction, offset, offset + Transaction.SIGNATURE_LENGTH);
   }
 
-  /// Like [#getBase58Id(byte\[\])], but returns a copy of the raw signature bytes.
+  /// Like [#getBase58Id(byte\[\])], but returns a copy of the raw signature bytes. For a v2
+  /// transaction, signed or not, it returns the 32-byte id: the BLAKE3 hash of
+  /// `solana-tx-message-v1` and the message.
+  ///
+  /// @throws IllegalArgumentException if a v2 transaction ends before its message does
   static byte[] getId(final byte[] signedTransaction) {
+    if (V2TransactionSkeleton.isV2(signedTransaction)) {
+      return V2TransactionSkeleton.id(signedTransaction);
+    }
     final int offset = BaseTransaction.signedIdOffset(signedTransaction);
     return Arrays.copyOfRange(signedTransaction, offset, offset + Transaction.SIGNATURE_LENGTH);
   }
@@ -563,7 +571,7 @@ public interface Transaction {
 
   static void setBlockHash(final byte[] data, final byte[] recentBlockHash) {
     final int recentBlockHashOffset;
-    if (V1Transaction.isV1(data)) {
+    if (V1Transaction.isV1(data) || V2TransactionSkeleton.isV2(data)) {
       recentBlockHashOffset = V1TransactionSkeleton.V1_RECENT_BLOCK_HASH_INDEX;
     } else {
       final int numSigners = Byte.toUnsignedInt(data[0]);
@@ -587,11 +595,14 @@ public interface Transaction {
   /// Signs the serialized transaction `out` in place into its first signature slot, whatever the
   /// signer's public key.
   ///
-  /// A v1 `out` may require more signers; their slots are left untouched.
+  /// A v1 or v2 `out` may require more signers; their slots are left untouched.
   ///
   /// @throws IllegalArgumentException if a legacy/v0 `out` does not declare exactly one required
-  ///                                  signature or its signature layout is inconsistent, or if a v1
-  ///                                  `out`'s signature block does not begin where its message ends
+  ///                                  signature or its signature layout is inconsistent, if a v1
+  ///                                  `out`'s signature block does not begin where its message
+  ///                                  ends, if a v2 `out`'s typed signatures do not follow its
+  ///                                  message to its end, or if its first is of another
+  ///                                  [SignatureScheme] than [Signer#scheme()]
   static void sign(final Signer signer, final byte[] out) {
     BaseTransaction.signInOrder(Collections.singletonList(signer), out, true);
   }
@@ -601,56 +612,40 @@ public interface Transaction {
     return Base64.getEncoder().encodeToString(out);
   }
 
-  /// @deprecated Use [#signInOrder(SequencedCollection, byte\[\], int, int, int)], which behaves
-  ///             identically.
+  /// Signs `msgLen` bytes of `out` from `msgOffset`, in iteration order. The first signature is
+  /// written at `sigOffset` and each next one where the one before it ends: 64 bytes on, or, when
+  /// the span is exactly the v2 message `out` begins with, past the scheme, bump and public key
+  /// of the next signer's entry. Neither signer public keys nor the layout are checked.
+  ///
+  /// @deprecated [#signInOrder(SequencedCollection, byte\[\])] finds the signatures of a
+  ///             serialized transaction itself, and [TransactionSkeleton#signatureSlot(int)]
+  ///             gives where one signer's goes.
   @Deprecated(forRemoval = true)
-  static void sign(final SequencedCollection<Signer> signers,
-                   final byte[] out,
-                   final int msgOffset,
-                   final int msgLen,
-                   final int sigOffset) {
-    signInOrder(signers, out, msgOffset, msgLen, sigOffset);
-  }
-
-  /// @throws IllegalArgumentException if `signers` does not match the required signature count that
-  ///                                  `out` declares
-  /// @deprecated Use [#signInOrder(SequencedCollection, byte\[\])], which behaves identically:
-  ///             signing is positional and public keys are not matched to slots.
-  @Deprecated(forRemoval = true)
-  static void sign(final SequencedCollection<Signer> signers, final byte[] out) {
-    signInOrder(signers, out);
-  }
-
-  /// @deprecated Use [#signInOrderAndBase64Encode(SequencedCollection, byte\[\])], which behaves
-  ///             identically.
-  @Deprecated(forRemoval = true)
-  static String signAndBase64Encode(final SequencedCollection<Signer> signers, final byte[] out) {
-    return signInOrderAndBase64Encode(signers, out);
-  }
-
-  /// Signs `msgLen` bytes of `out` from `msgOffset` into consecutive signature slots starting at
-  /// `sigOffset`, in iteration order. Neither signer public keys nor the layout are checked.
-  static void signInOrder(final SequencedCollection<Signer> signers,
+  static void signInOrder(final SequencedCollection<? extends Signer> signers,
                           final byte[] out,
                           final int msgOffset,
                           final int msgLen,
-                          int sigOffset) {
-    for (final var signer : signers) {
-      sigOffset = signer.sign(out, msgOffset, msgLen, sigOffset);
+                          final int sigOffset) {
+    if (V2Transaction.isMessage(out, msgOffset, msgLen)) {
+      V2Transaction.signInOrder(signers, out, msgOffset, msgLen, sigOffset);
+    } else {
+      BaseTransaction.signInOrder(signers, out, msgOffset, msgLen, sigOffset);
     }
   }
 
-  /// Signs the serialized legacy, v0 or v1 transaction `out` in place, one required slot per signer
-  /// in iteration order, whatever each signer's public key.
+  /// Signs the serialized transaction `out` in place, one required slot per signer in iteration
+  /// order, whatever each signer's public key.
   ///
-  /// @throws IllegalArgumentException if the signer count differs from the count `out` declares, or
-  ///                                  its signature layout is inconsistent
-  static void signInOrder(final SequencedCollection<Signer> signers, final byte[] out) {
+  /// @throws IllegalArgumentException if the signer count differs from the count `out` declares,
+  ///                                  its signature layout is inconsistent, or a v2 typed
+  ///                                  signature is of another [SignatureScheme] than its signer's;
+  ///                                  nothing is written for a v2 `out` then
+  static void signInOrder(final SequencedCollection<? extends Signer> signers, final byte[] out) {
     BaseTransaction.signInOrder(signers, out, false);
   }
 
   /// Signs as [#signInOrder(SequencedCollection, byte\[\])], then returns `out` Base64 encoded.
-  static String signInOrderAndBase64Encode(final SequencedCollection<Signer> signers, final byte[] out) {
+  static String signInOrderAndBase64Encode(final SequencedCollection<? extends Signer> signers, final byte[] out) {
     signInOrder(signers, out);
     return Base64.getEncoder().encodeToString(out);
   }
@@ -661,13 +656,24 @@ public interface Transaction {
 
   /// Signs the slot whose required signer address matches [Signer#publicKey()].
   ///
-  /// @throws IllegalArgumentException if this transaction does not require that signer
+  /// @throws IllegalArgumentException if this transaction does not require that signer, or its v2
+  ///                                  typed signature is of another [SignatureScheme] than
+  ///                                  [Signer#scheme()]
   void sign(final Signer signer);
 
   /// Signs the required-signature slot at zero-based `index`, whatever the signer's public key.
   ///
-  /// @throws IllegalArgumentException if `index` is negative or not less than [#numSigners()]
+  /// @throws IllegalArgumentException if `index` is negative or not less than [#numSigners()], or
+  ///                                  the v2 typed signature there is of another
+  ///                                  [SignatureScheme] than [Signer#scheme()]
   void sign(final int index, final Signer signer);
+
+  /// Returns where the signature of the required signer at zero-based `signerIndex` goes in
+  /// [#serialized()], and the message bytes that signer signs.
+  ///
+  /// @throws IllegalArgumentException if `signerIndex` is negative or not less than
+  ///                                  [#numSigners()]
+  SignatureSlot signatureSlot(final int signerIndex);
 
   default String signAndBase64Encode(final Signer signer) {
     sign(signer);
@@ -695,135 +701,85 @@ public interface Transaction {
   /// Signs each required slot with the signer whose public key matches it; iteration order is
   /// irrelevant. Nothing is signed unless `signers` is exactly the required set.
   ///
-  /// An argument typed as a [SequencedCollection], a [List] included, binds to the deprecated
-  /// positional [#sign(SequencedCollection)] instead; use [#signByKey(Collection)] to sign it by
-  /// key.
-  ///
   /// @throws IllegalArgumentException if `signers` is not exactly the required signers: a wrong
-  ///                                  count, a duplicate, or an unknown signer
-  void sign(final Collection<Signer> signers);
-
-  /// Signs each required slot positionally: the first signer writes the first slot, whatever its
-  /// public key.
-  ///
-  /// @deprecated Use [#signInOrder(SequencedCollection)] to keep positional signing, or
-  ///             [#signByKey(Collection)] to match public keys. Migrate before removal: a
-  ///             recompiled `sign(list)` call would otherwise bind to [#sign(Collection)] and sign
-  ///             by key.
-  @Deprecated(forRemoval = true)
-  void sign(final SequencedCollection<Signer> signers);
-
-  /// @deprecated Use [#signInOrderAndBase64Encode(SequencedCollection)] to keep positional
-  ///             signing, or [#signByKeyAndBase64Encode(Collection)] to match public keys.
-  @Deprecated(forRemoval = true)
-  default String signAndBase64Encode(final SequencedCollection<Signer> signers) {
-    sign(signers);
-    return base64EncodeToString();
-  }
-
-  /// @deprecated Use [#signInOrder(byte\[\], SequencedCollection)] to keep positional signing,
-  ///             or [#signByKey(byte\[\], Collection)] to match public keys.
-  @Deprecated(forRemoval = true)
-  default void sign(final byte[] recentBlockHash, final SequencedCollection<Signer> signers) {
-    setRecentBlockHash(recentBlockHash);
-    sign(signers);
-  }
-
-  /// @deprecated Use [#signInOrder(String, SequencedCollection)] to keep positional signing,
-  ///             or [#signByKey(String, Collection)] to match public keys.
-  @Deprecated(forRemoval = true)
-  default void sign(final String recentBlockHash, final SequencedCollection<Signer> signers) {
-    setRecentBlockHash(recentBlockHash);
-    sign(signers);
-  }
-
-  /// @deprecated Use [#signInOrderAndBase64Encode(byte\[\], SequencedCollection)] to keep
-  ///             positional signing, or [#signByKeyAndBase64Encode(byte\[\], Collection)] to
-  ///             match public keys.
-  @Deprecated(forRemoval = true)
-  default String signAndBase64Encode(final byte[] recentBlockHash, final SequencedCollection<Signer> signers) {
-    sign(recentBlockHash, signers);
-    return base64EncodeToString();
-  }
-
-  /// @deprecated Use [#signInOrderAndBase64Encode(String, SequencedCollection)] to keep
-  ///             positional signing, or [#signByKeyAndBase64Encode(String, Collection)] to
-  ///             match public keys.
-  @Deprecated(forRemoval = true)
-  default String signAndBase64Encode(final String recentBlockHash, final SequencedCollection<Signer> signers) {
-    sign(recentBlockHash, signers);
-    return base64EncodeToString();
-  }
+  ///                                  count, a duplicate, or an unknown signer; or a v2 typed
+  ///                                  signature is of another [SignatureScheme] than its signer's,
+  ///                                  and nothing is signed
+  void sign(final Collection<? extends Signer> signers);
 
   /// Signs each required slot in iteration order: the first signer writes the first slot, whatever
   /// its public key, so the order must match the message's required signers.
   ///
-  /// @throws IllegalArgumentException if the collection size differs from [#numSigners()]
-  default void signInOrder(final SequencedCollection<Signer> signers) {
-    // Preserve existing implementors' positional override. When removing that overload, migrate
-    // this body too: leaving sign(signers) would silently bind to sign(Collection) instead.
-    sign(signers);
-  }
+  /// @throws IllegalArgumentException if the collection size differs from [#numSigners()], or a v2
+  ///                                  typed signature is of another [SignatureScheme] than its
+  ///                                  signer's, and nothing is signed
+  void signInOrder(final SequencedCollection<? extends Signer> signers);
 
   /// Signs positionally and returns the signed transaction Base64 encoded.
-  default String signInOrderAndBase64Encode(final SequencedCollection<Signer> signers) {
-    return signAndBase64Encode(signers);
+  default String signInOrderAndBase64Encode(final SequencedCollection<? extends Signer> signers) {
+    signInOrder(signers);
+    return base64EncodeToString();
   }
 
   /// Sets the recent blockhash, then signs positionally.
-  default void signInOrder(final byte[] recentBlockHash, final SequencedCollection<Signer> signers) {
-    sign(recentBlockHash, signers);
+  default void signInOrder(final byte[] recentBlockHash, final SequencedCollection<? extends Signer> signers) {
+    setRecentBlockHash(recentBlockHash);
+    signInOrder(signers);
   }
 
   /// Sets the Base58 recent blockhash, then signs positionally.
-  default void signInOrder(final String recentBlockHash, final SequencedCollection<Signer> signers) {
-    sign(recentBlockHash, signers);
+  default void signInOrder(final String recentBlockHash, final SequencedCollection<? extends Signer> signers) {
+    setRecentBlockHash(recentBlockHash);
+    signInOrder(signers);
   }
 
   /// Sets the recent blockhash, signs positionally, and returns the signed transaction as Base64.
-  default String signInOrderAndBase64Encode(final byte[] recentBlockHash, final SequencedCollection<Signer> signers) {
-    return signAndBase64Encode(recentBlockHash, signers);
+  default String signInOrderAndBase64Encode(final byte[] recentBlockHash,
+                                            final SequencedCollection<? extends Signer> signers) {
+    signInOrder(recentBlockHash, signers);
+    return base64EncodeToString();
   }
 
   /// Sets the Base58 blockhash, signs positionally, and returns the signed transaction as Base64.
-  default String signInOrderAndBase64Encode(final String recentBlockHash, final SequencedCollection<Signer> signers) {
-    return signAndBase64Encode(recentBlockHash, signers);
+  default String signInOrderAndBase64Encode(final String recentBlockHash,
+                                            final SequencedCollection<? extends Signer> signers) {
+    signInOrder(recentBlockHash, signers);
+    return base64EncodeToString();
   }
 
   /// Signs by public key as [#sign(Collection)] does, for any collection type, [List] included.
   ///
-  /// @throws IllegalArgumentException if `signers` is not exactly the required signers: a wrong
-  ///                                  count, a duplicate, or an unknown signer
-  default void signByKey(final Collection<Signer> signers) {
+  /// @throws IllegalArgumentException as [#sign(Collection)] does
+  default void signByKey(final Collection<? extends Signer> signers) {
     sign(signers);
   }
 
   /// Signs by public key and returns the signed transaction Base64 encoded.
-  default String signByKeyAndBase64Encode(final Collection<Signer> signers) {
+  default String signByKeyAndBase64Encode(final Collection<? extends Signer> signers) {
     signByKey(signers);
     return base64EncodeToString();
   }
 
   /// Sets the recent blockhash, then signs by public key.
-  default void signByKey(final byte[] recentBlockHash, final Collection<Signer> signers) {
+  default void signByKey(final byte[] recentBlockHash, final Collection<? extends Signer> signers) {
     setRecentBlockHash(recentBlockHash);
     signByKey(signers);
   }
 
   /// Sets the Base58 recent blockhash, then signs by public key.
-  default void signByKey(final String recentBlockHash, final Collection<Signer> signers) {
+  default void signByKey(final String recentBlockHash, final Collection<? extends Signer> signers) {
     setRecentBlockHash(recentBlockHash);
     signByKey(signers);
   }
 
   /// Sets the recent blockhash, signs by public key, and returns the signed transaction as Base64.
-  default String signByKeyAndBase64Encode(final byte[] recentBlockHash, final Collection<Signer> signers) {
+  default String signByKeyAndBase64Encode(final byte[] recentBlockHash, final Collection<? extends Signer> signers) {
     signByKey(recentBlockHash, signers);
     return base64EncodeToString();
   }
 
   /// Sets the Base58 blockhash, signs by public key, and returns the signed transaction as Base64.
-  default String signByKeyAndBase64Encode(final String recentBlockHash, final Collection<Signer> signers) {
+  default String signByKeyAndBase64Encode(final String recentBlockHash, final Collection<? extends Signer> signers) {
     signByKey(recentBlockHash, signers);
     return base64EncodeToString();
   }
@@ -831,18 +787,19 @@ public interface Transaction {
   /// Returns the fee payer's signature, the transaction id, Base58 encoded.
   ///
   /// @throws IllegalStateException    if the fee payer signature slot is missing or all zero
-  /// @throws IllegalArgumentException if [#serialized()] is malformed, as for
+  /// @throws IllegalArgumentException if [#serialized()] is malformed or a v2 transaction, as for
   ///                                  [#getBase58Id(byte\[\])]
   String getBase58Id();
 
   /// Like [#getBase58Id()], with the same exceptions, but returns a copy of the raw signature
-  /// bytes.
+  /// bytes. For a v2 transaction, signed or not, it returns the 32-byte id, as
+  /// [#getId(byte\[\])] does.
   byte[] getId();
 
   int size();
 
-  /// Whether [#size()] exceeds this format's limit: 1232 bytes for legacy and v0, 4096 for v1. The
-  /// default applies the legacy limit.
+  /// Whether [#size()] exceeds this format's limit: 1232 bytes for legacy and v0, 4096 for v1,
+  /// 8192 for v2. The default applies the legacy limit.
   default boolean exceedsSizeLimit() {
     return size() > TxBuilderImpl.MAX_SERIALIZED_LENGTH_LEGACY;
   }

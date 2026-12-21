@@ -8,6 +8,8 @@ import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.Signer;
 import software.sava.core.accounts.pbkdf.KeyDerivation;
 import software.sava.core.accounts.pbkdf.PBKDFEncryption;
+import software.sava.core.tx.SignatureScheme;
+import software.sava.core.tx.SignerKey;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -18,8 +20,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.PrivateKey;
 import java.security.SecureRandom;
+import java.security.spec.EdECPrivateKeySpec;
+import java.security.spec.NamedParameterSpec;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -334,11 +339,13 @@ final class VerifyKeyTests {
   @Test
   void aSignatureFromAnotherPrivateKeyFailsTheSigningCheck(@TempDir final Path dir) throws Exception {
     final var file = fixture(dir);
-    final var wrong = Signer.createFromPrivateKey(new byte[32]);
+    final var wrong = KeyFactory.getInstance("Ed25519").generatePrivate(
+        new EdECPrivateKeySpec(NamedParameterSpec.ED25519, new byte[32])
+    );
     final var checks = utf8Checks((props, password) -> {
           final var genuine = Signer.fromProperties(props, password);
           // Deliberately mismatched factory overload: the declared identity matches but signing cannot.
-          return Signer.createFromKeyPair(genuine.publicKey(), wrong.privateKey());
+          return Signer.createFromKeyPair(genuine.publicKey(), wrong);
         }, (key, message, signature) -> key.verifySignature(message, signature), VerifyKey::verifyWithJdk, 512L << 20
     );
     assertFailure(run(new String[]{file.toString(), ADDRESS}, () -> PASSWORD.toCharArray(), checks), 1,
@@ -456,6 +463,16 @@ final class VerifyKeyTests {
       @Override
       public PrivateKey privateKey() {
         return genuine.privateKey();
+      }
+
+      @Override
+      public SignatureScheme scheme() {
+        return genuine.scheme();
+      }
+
+      @Override
+      public SignerKey key() {
+        return genuine.key();
       }
 
       @Override

@@ -3,7 +3,6 @@ package software.sava.core.tx;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.lookup.AddressLookupTable;
 import software.sava.core.accounts.meta.AccountMeta;
-import software.sava.core.accounts.meta.LookupTableAccountMeta;
 import software.sava.core.encoding.Base58;
 import software.sava.core.encoding.ByteUtil;
 import software.sava.core.programs.Discriminator;
@@ -19,7 +18,7 @@ import static software.sava.core.tx.TxBuilderImpl.V1_CONFIG_MASK_LENGTH;
 import static software.sava.core.tx.TxBuilderImpl.V1_INSTRUCTION_HEADER_LENGTH;
 
 // SIMD-0385 Transaction V1 format skeleton.
-final class V1TransactionSkeleton extends BaseTransactionSkeleton {
+sealed class V1TransactionSkeleton extends BaseTransactionSkeleton permits V2TransactionSkeleton {
 
   // The v1 header and TransactionConfigMask are fixed width, so the recent block hash and the
   // accounts always begin at the same offsets within the serialized message.
@@ -74,10 +73,10 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
     return messageEnd;
   }
 
-  /// Returns the offset of an unparsed v1 message's signature block, checked against [#messageEnd]
-  /// rather than trusted from the buffer length. A padded or truncated buffer misplaces the
-  /// length-implied slots: the id would read the wrong bytes, and after truncation signing would
-  /// overwrite the message tail.
+  /// Returns the offset of an unparsed v1 message's signature block, checked against
+  /// [#messageEnd(byte\[\])] rather than trusted from the buffer length. A padded or truncated
+  /// buffer misplaces the length-implied slots: the id would read the wrong bytes, and after
+  /// truncation signing would overwrite the message tail.
   ///
   /// @throws IllegalArgumentException if the buffer cannot hold the signatures its header declares,
   ///                                  or if the message does not end where they would begin
@@ -100,24 +99,33 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
     return signaturesOffset;
   }
 
-  private V1TransactionSkeleton(final byte[] data,
-                                final int numSignatures,
-                                final int numReadonlySignedAccounts,
-                                final int numReadonlyUnsignedAccounts,
-                                final int numIncludedAccounts,
-                                final int numInstructions,
-                                final int instructionsOffset,
-                                final int[] invokedIndexes) {
+  // Where the message ends, read from the instruction headers while parsing. It lies past the end
+  // of `data` when `data` is cut short of the message.
+  final int messageEnd;
+
+  V1TransactionSkeleton(final byte[] data,
+                        final int version,
+                        final int numSignatures,
+                        final int numReadonlySignedAccounts,
+                        final int numReadonlyUnsignedAccounts,
+                        final int numIncludedAccounts,
+                        final int numInstructions,
+                        final int instructionsOffset,
+                        final int messageEnd,
+                        final int[] invokedIndexes) {
     super(
         data,
-        1,
+        version,
         numSignatures, numReadonlySignedAccounts, numReadonlyUnsignedAccounts,
         numInstructions, instructionsOffset, invokedIndexes,
         numIncludedAccounts
     );
+    this.messageEnd = messageEnd;
   }
 
   static TransactionSkeleton deserialize(final byte[] data) {
+    // 1, or 2 for a SIMD-0759 transaction, whose message is encoded and sanitized as v1's.
+    final int version = data[0] & 0x7F;
     int o = 1;
     // LegacyHeader
     final int numRequiredSignatures = data[o++] & 0xFF;
@@ -133,8 +141,8 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
     // built in strict mode.
     if (numReadonlySignedAccounts >= numRequiredSignatures) {
       throw new IllegalStateException(String.format(
-          "A v1 transaction requiring %d signatures may not load %d of them as read-only; the fee payer must be writable.",
-          numRequiredSignatures, numReadonlySignedAccounts
+          "A v%d transaction requiring %d signatures may not load %d of them as read-only; the fee payer must be writable.",
+          version, numRequiredSignatures, numReadonlySignedAccounts
       ));
     }
 
@@ -142,7 +150,7 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
     // A single priority fee bit is malformed per SIMD-0385, both must be set.
     final int priorityFeeBits = configMask & PRIORITY_FEE_MASK;
     if (priorityFeeBits != 0 && priorityFeeBits != PRIORITY_FEE_MASK) {
-      throw new IllegalStateException("Both v1 priority fee TransactionConfigMask bits must be set: 0x" + Integer.toHexString(configMask));
+      throw new IllegalStateException("Both v" + version + " priority fee TransactionConfigMask bits must be set: 0x" + Integer.toHexString(configMask));
     }
     // An unknown bit is not merely an unrecognised request to skip over: the ConfigValues block is
     // sized from the mask, so allocating a slot for a bit whose width this release cannot know
@@ -151,7 +159,7 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
     // below are enforced. Rust rejects these outright, so no such message can come from a cluster.
     if ((configMask & ~KNOWN_CONFIG_MASK_BITS) != 0) {
       throw new IllegalStateException(
-          "Unknown v1 TransactionConfigMask bits: 0x" + Integer.toHexString(configMask)
+          "Unknown v" + version + " TransactionConfigMask bits: 0x" + Integer.toHexString(configMask)
       );
     }
     o += V1_CONFIG_MASK_LENGTH;
@@ -163,8 +171,8 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
 
     if (numIncludedAccounts < numRequiredSignatures + numReadonlyUnsignedAccounts) {
       throw new IllegalStateException(String.format(
-          "A v1 transaction with %d addresses cannot hold %d signers and %d read-only non-signers.",
-          numIncludedAccounts, numRequiredSignatures, numReadonlyUnsignedAccounts
+          "A v%d transaction with %d addresses cannot hold %d signers and %d read-only non-signers.",
+          version, numIncludedAccounts, numRequiredSignatures, numReadonlyUnsignedAccounts
       ));
     }
 
@@ -175,17 +183,28 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
 
     final int instructionsOffset = o;
     final int[] invokedIndexes = new int[numInstructions];
-    for (int i = 0; i < numInstructions; ++i) {
-      // InstructionHeader: (u8 programIdIndex, u8 numAccounts, u16 LE numDataBytes)
-      invokedIndexes[i] = data[instructionsOffset + (i * V1_INSTRUCTION_HEADER_LENGTH)] & 0xFF;
+    // InstructionHeader: (u8 programIdIndex, u8 numAccounts, u16 LE numDataBytes)
+    int messageEnd = instructionsOffset + (numInstructions * V1_INSTRUCTION_HEADER_LENGTH);
+    for (int i = 0, header = instructionsOffset; i < numInstructions; ++i, header += V1_INSTRUCTION_HEADER_LENGTH) {
+      invokedIndexes[i] = data[header] & 0xFF;
+      messageEnd += (data[header + 1] & 0xFF) + (ByteUtil.getInt16LE(data, header + 2) & 0xFFFF);
     }
     Arrays.sort(invokedIndexes);
 
+    if (version == 2) {
+      return new V2TransactionSkeleton(
+          data,
+          numRequiredSignatures, numReadonlySignedAccounts, numReadonlyUnsignedAccounts,
+          numIncludedAccounts,
+          numInstructions, instructionsOffset, messageEnd, invokedIndexes
+      );
+    }
     return new V1TransactionSkeleton(
         data,
+        version,
         numRequiredSignatures, numReadonlySignedAccounts, numReadonlyUnsignedAccounts,
         numIncludedAccounts,
-        numInstructions, instructionsOffset, invokedIndexes
+        numInstructions, instructionsOffset, messageEnd, invokedIndexes
     );
   }
 
@@ -231,6 +250,16 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
   public String id() {
     final int signaturesOffset = signaturesOffset();
     return Base58.encode(data, signaturesOffset, signaturesOffset + SIGNATURE_LENGTH);
+  }
+
+  @Override
+  public SignatureSlot signatureSlot(final int signerIndex) {
+    requireSignerIndex(signerIndex);
+    final int signaturesOffset = signaturesOffset();
+    return new SignatureSlot(
+        0, signaturesOffset,
+        signaturesOffset + (signerIndex * SIGNATURE_LENGTH), SIGNATURE_LENGTH
+    );
   }
 
   @Override
@@ -315,12 +344,7 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
 
   @Override
   public int serializedInstructionsLength() {
-    // The payload lengths are known from the fixed-width headers, so the payloads never need to be walked.
-    int serializedInstructionsLength = numInstructions * V1_INSTRUCTION_HEADER_LENGTH;
-    for (int i = 0, header = instructionsOffset; i < numInstructions; ++i, header += V1_INSTRUCTION_HEADER_LENGTH) {
-      serializedInstructionsLength += numIxAccounts(header) + numDataBytes(header);
-    }
-    return serializedInstructionsLength;
+    return messageEnd - instructionsOffset;
   }
 
   @Override
@@ -441,30 +465,15 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
         : Arrays.copyOfRange(instructions, 0, d);
   }
 
-  @Override
-  @SuppressWarnings("removal") // Required implementation of the retained lookup-table factories.
-  public Transaction createTransaction(final LookupTableAccountMeta[] tableAccountMetas) {
-    return createTransaction();
-  }
-
-  @Override
-  @SuppressWarnings("removal") // Required implementation of the retained lookup-table factories.
-  public Transaction createTransaction(final List<Instruction> instructions, final AddressLookupTable lookupTable) {
-    return createTransaction(instructions);
-  }
-
-  @Override
-  @SuppressWarnings("removal") // Required implementation of the retained lookup-table factories.
-  public Transaction createTransaction(final List<Instruction> instructions,
-                                       final LookupTableAccountMeta[] tableAccountMetas) {
-    return createTransaction(instructions);
+  TxBuilder createBuilder() {
+    return new TxBuilderImpl();
   }
 
   /// Carries both limits through verbatim, 0 included: an absent v1 mask bit means the value is 0,
   /// and the interface default would raise a 0/0 transaction to the builder's runtime maximums.
   @Override
   public TxBuilder prototypeTransaction(final Instruction[] instructions) {
-    return new TxBuilderImpl()
+    return createBuilder()
         .feePayer(feePayer())
         .addInstructions(TxBuilderImpl.withoutComputeBudgetInstructions(instructions))
         .priorityFeeLamports(priorityFeeLamports())
@@ -482,9 +491,6 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
   ///                               the required signature slots
   private int signaturesOffset() {
     final int signaturesOffset = data.length - (numSignatures * SIGNATURE_LENGTH);
-    // Bound the fixed-width header block before walking it: serializedInstructionsLength() reads
-    // three bytes per header that deserialize never touched, so an unchecked walk would raise
-    // ArrayIndexOutOfBoundsException instead of the IllegalStateException documented above.
     final int headerBlockEnd = instructionsOffset + (numInstructions * V1_INSTRUCTION_HEADER_LENGTH);
     if (headerBlockEnd > data.length || signaturesOffset < headerBlockEnd) {
       throw new IllegalStateException(String.format(
@@ -492,7 +498,6 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
           data.length, numInstructions, numSignatures
       ));
     }
-    final int messageEnd = instructionsOffset + serializedInstructionsLength();
     if (messageEnd != signaturesOffset) {
       throw new IllegalStateException(String.format(
           "v1 message ends at offset %d but its %d signature slots begin at offset %d.",
@@ -503,8 +508,7 @@ final class V1TransactionSkeleton extends BaseTransactionSkeleton {
   }
 
   @Override
-  @SuppressWarnings("removal") // Required implementation of the retained instruction-list factory.
-  public Transaction createTransaction(final List<Instruction> instructions) {
+  Transaction createTransaction(final List<Instruction> instructions) {
     return new V1Transaction(
         AccountMeta.createFeePayer(feePayer()),
         instructions,

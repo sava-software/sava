@@ -3,7 +3,6 @@ package software.sava.core.tx;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.lookup.AddressLookupTable;
 import software.sava.core.accounts.meta.AccountMeta;
-import software.sava.core.accounts.meta.LookupTableAccountMeta;
 import software.sava.core.programs.Discriminator;
 
 import java.util.Arrays;
@@ -19,11 +18,12 @@ import static software.sava.core.tx.BaseTransactionSkeleton.LEGACY_INVOKED_INDEX
 import static software.sava.core.tx.BaseTransactionSkeleton.NO_TABLES;
 import static software.sava.core.tx.Transaction.SIGNATURE_LENGTH;
 import static software.sava.core.tx.TxBuilderImpl.V1_VERSION_BYTE;
+import static software.sava.core.tx.V2TransactionSkeleton.V2_VERSION_BYTE;
 
 public interface TransactionSkeleton {
 
-  /// Parses a serialized legacy, v0 or SIMD-0385 v1 transaction into a read-only view that
-  /// retains `data` without copying it.
+  /// Parses a serialized legacy, v0, SIMD-0385 v1 or SIMD-0759 v2 transaction into a read-only view
+  /// that retains `data` without copying it.
   ///
   /// Parsing is not full validation. Legacy deserialization reads each instruction's account-count
   /// and data-length prefixes eagerly, so a missing prefix throws here, but the final payload is
@@ -34,13 +34,8 @@ public interface TransactionSkeleton {
   /// @throws RuntimeException if parsing runs past the end of `data`, or a v1 header or config mask
   ///                          is inconsistent; the exception type is not guaranteed
   static TransactionSkeleton deserializeSkeleton(final byte[] data) {
-    // The v1 version byte 0x81 also opens a legacy message's compact-u16 signature count: 0x81 0x01
-    // is 129 signatures, and 0x81 0x00 is the non-canonical encoding of 1. Only the latter is
-    // reachable — 129 signatures cannot fit the 1232 byte packet limit — and it cannot be a v1
-    // message, because byte one is a v1 message's num_required_signatures and SIMD-0385 sanitizes
-    // that to at least one. Leaving it to the legacy walk keeps such messages readable, so the
-    // signature layout check rejects them where a mutable transaction is actually built.
-    if ((data[0] & 0xFF) == (V1_VERSION_BYTE & 0xFF) && data[1] != 0) {
+    // 0x81 0x00 and 0x82 0x00 are a legacy signature count of one or two, written in two bytes.
+    if ((data[0] == V1_VERSION_BYTE || data[0] == V2_VERSION_BYTE) && data[1] != 0) {
       return V1TransactionSkeleton.deserialize(data);
     }
     int o = 0;
@@ -187,7 +182,21 @@ public interface TransactionSkeleton {
     return numSignatures();
   }
 
+  /// Returns the transaction's id: the fee payer's signature in Base58, or for a v2 transaction the
+  /// BLAKE3 hash of `solana-tx-message-v1` and its message, in 64 lowercase hex characters.
+  ///
+  /// @throws IllegalStateException if a v1 message does not end where its signatures begin, or a
+  ///                               v2 transaction ends before its message does
   String id();
+
+  /// Returns where the signature of the required signer at zero-based `signerIndex` goes in
+  /// [#data()], and the message bytes that signer signs.
+  ///
+  /// @throws IllegalArgumentException if `signerIndex` is negative or not less than
+  ///                                  [#numSignatures()]
+  /// @throws IllegalStateException    if [#data()] does not hold its signatures where its message
+  ///                                  places them, in the form a signer can write
+  SignatureSlot signatureSlot(final int signerIndex);
 
   int version();
 
@@ -353,41 +362,16 @@ public interface TransactionSkeleton {
 
   Instruction[] filterInstructionsWithoutAccounts(final Discriminator discriminator);
 
-  /// Creates a mutable transaction from this parsed representation.
-  ///
-  /// @throws IllegalStateException if the serialized signature-slot count does not match the
-  ///                               message header's required-signature count, or its prefix is
-  ///                               not representable by a mutable transaction
-  /// @deprecated The instructions must be this message's own, which the skeleton parses itself:
-  ///             [#createTransaction()] builds the same transaction for a legacy or v1 message,
-  ///             and says what becomes of a v0 one.
-  @Deprecated(forRemoval = true)
-  Transaction createTransaction(final List<Instruction> instructions);
-
-  /// Creates a mutable transaction from the supplied instructions.
-  ///
-  /// @throws IllegalStateException if this parsed signature layout cannot be represented by a
-  ///                               mutable transaction
-  /// @deprecated As for [#createTransaction(List)].
-  @Deprecated(forRemoval = true)
-  default Transaction createTransaction(final Instruction[] instructions) {
-    return createTransaction(Arrays.asList(instructions));
-  }
-
   /// Creates a mutable transaction after parsing instructions against `accounts`; it shares
   /// [#data()] like [#createTransaction()], and wrapping a v0 message is deprecated as it is
   /// there.
   ///
   /// @throws IllegalStateException as [#createTransaction()] does
-  default Transaction createTransaction(final AccountMeta[] accounts) {
-    final var instructions = parseInstructions(accounts);
-    return createTransaction(instructions);
-  }
+  Transaction createTransaction(final AccountMeta[] accounts);
 
   /// Creates a mutable transaction after parsing its included accounts and instructions. Its
   /// [Transaction#serialized()] bytes are this skeleton's [#data()] array, shared rather than
-  /// copied, so in-place changes such as signing or setting the block hash write into it; every
-  /// other `createTransaction` overload shares it the same way.
+  /// copied, so in-place changes such as signing or setting the block hash write into it.
   ///
   /// Wrapping a v0 message is deprecated, here and in [#createTransaction(AccountMeta\[\])]:
   /// sava will stop holding v0 messages as mutable transactions, and both overloads will then
@@ -396,18 +380,22 @@ public interface TransactionSkeleton {
   /// signing methods of [Transaction].
   ///
   /// @throws IllegalStateException if the serialized signature-slot count does not match the
-  ///                               message header's required-signature count, or its prefix is
-  ///                               not representable by a mutable transaction
+  ///                               message header's required-signature count, its prefix is
+  ///                               not representable by a mutable transaction, or the typed
+  ///                               signatures of a v2 transaction have an unknown scheme or do
+  ///                               not follow its message to the end of [#data()]
   default Transaction createTransaction() {
     final var accounts = parseAccounts();
     return createTransaction(accounts);
   }
 
-  /// Creates a v1 [TxBuilder] from this transaction's fee payer, instructions and compute budget
-  /// values. A transaction that loads accounts from lookup tables must resolve them first, with
+  /// Creates a [TxBuilder] from this transaction's fee payer, instructions and compute budget
+  /// values, as [#prototypeTransaction(Instruction\[\])] does. A transaction that loads accounts
+  /// from lookup tables must resolve them first, with
   /// `prototypeTransaction(parseInstructions(parseAccounts(lookupTables)))`.
   ///
-  /// @throws IllegalStateException if this transaction loads accounts from address lookup tables
+  /// @throws IllegalStateException if this transaction loads accounts from address lookup tables,
+  ///                               or as [#prototypeTransaction(Instruction\[\])] does
   default TxBuilder prototypeTransaction() {
     if (numIndexedAccounts() > 0) {
       throw new IllegalStateException(
@@ -418,7 +406,8 @@ public interface TransactionSkeleton {
   }
 
   /// Creates a v1 [TxBuilder] from this transaction's fee payer and compute budget values and the
-  /// given instructions.
+  /// given instructions. From a v2 transaction it creates a v2 builder that also holds each typed
+  /// signer's key from its signature entry.
   ///
   /// ComputeBudgetProgram instructions in `instructions` are dropped, since per SIMD-0385 the v1
   /// runtime treats them as no-ops that still cost compute units; the ConfigValues come from this
@@ -430,6 +419,9 @@ public interface TransactionSkeleton {
   /// value verbatim, 0 included. A legacy or v0 priority fee may rest on an estimated limit (see
   /// [#priorityFeeLamports()]); re-price the built transaction with
   /// [Transaction#setPriorityFeeLamports(long)] after simulating it.
+  ///
+  /// @throws IllegalStateException if the typed signatures that follow a v2 message have an unknown
+  ///                               scheme or do not end with [#data()]
   default TxBuilder prototypeTransaction(final Instruction[] instructions) {
     final var builder = new TxBuilderImpl()
         .feePayer(feePayer())
@@ -446,113 +438,4 @@ public interface TransactionSkeleton {
     }
     return builder;
   }
-
-  /// Creates a mutable transaction from the given instructions and one lookup table; like
-  /// [#createTransaction()], it shares [#data()] and does not serialize the instructions.
-  ///
-  /// A v1 transaction, which has no lookup tables, ignores the table.
-  ///
-  /// @throws IllegalStateException as [#createTransaction()] does
-  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
-  ///             hold one. Build v1 from a parsed v0 message with
-  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
-  ///             the static signing methods of [Transaction].
-  @Deprecated(forRemoval = true)
-  Transaction createTransaction(final List<Instruction> instructions, final AddressLookupTable lookupTable);
-
-  /// Creates a mutable transaction from the given instructions and lookup table; like
-  /// [#createTransaction()], it shares [#data()] and does not serialize the instructions.
-  ///
-  /// A v1 transaction, which has no lookup tables, ignores the table.
-  ///
-  /// @throws IllegalStateException as [#createTransaction()] does
-  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
-  ///             hold one. Build v1 from a parsed v0 message with
-  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
-  ///             the static signing methods of [Transaction].
-  @Deprecated(forRemoval = true)
-  default Transaction createTransaction(final Instruction[] instructions, final AddressLookupTable lookupTable) {
-    return createTransaction(Arrays.asList(instructions), lookupTable);
-  }
-
-  /// Creates a mutable transaction after parsing instructions against `accounts`; it shares
-  /// [#data()] like [#createTransaction()].
-  ///
-  /// A v1 transaction, which has no lookup tables, ignores the table.
-  ///
-  /// @throws IllegalStateException as [#createTransaction()] does
-  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
-  ///             hold one. Build v1 from a parsed v0 message with
-  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
-  ///             the static signing methods of [Transaction].
-  @Deprecated(forRemoval = true)
-  default Transaction createTransaction(final AccountMeta[] accounts, final AddressLookupTable lookupTable) {
-    final var instructions = parseInstructions(accounts);
-    return createTransaction(instructions, lookupTable);
-  }
-
-  /// Creates a mutable transaction after resolving accounts through one lookup table; it shares
-  /// [#data()] like [#createTransaction()].
-  ///
-  /// A v1 transaction, which has no lookup tables, ignores the table.
-  ///
-  /// @throws IllegalStateException as [#createTransaction()] does
-  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
-  ///             hold one. Build v1 from a parsed v0 message with
-  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
-  ///             the static signing methods of [Transaction].
-  @Deprecated(forRemoval = true)
-  default Transaction createTransaction(final AddressLookupTable lookupTable) {
-    final var accounts = parseAccounts(lookupTable);
-    return createTransaction(accounts, lookupTable);
-  }
-
-  /// Creates a mutable transaction after parsing instructions against `accounts`; it shares
-  /// [#data()] like [#createTransaction()].
-  ///
-  /// A v1 transaction, which has no lookup tables, ignores the table.
-  ///
-  /// @throws IllegalStateException as [#createTransaction()] does
-  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
-  ///             hold one. Build v1 from a parsed v0 message with
-  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
-  ///             the static signing methods of [Transaction].
-  @Deprecated(forRemoval = true)
-  @SuppressWarnings("removal")
-  default Transaction createTransaction(final AccountMeta[] accounts,
-                                        final LookupTableAccountMeta[] tableAccountMetas) {
-    final var instructions = parseInstructions(accounts);
-    return createTransaction(Arrays.asList(instructions), tableAccountMetas);
-  }
-
-  /// Creates a mutable transaction after resolving accounts through the given lookup metadata; it
-  /// shares [#data()] like [#createTransaction()].
-  ///
-  /// A v1 transaction, which has no lookup tables, ignores the table.
-  ///
-  /// @throws IllegalStateException as [#createTransaction()] does
-  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
-  ///             hold one. Build v1 from a parsed v0 message with
-  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
-  ///             the static signing methods of [Transaction].
-  @Deprecated(forRemoval = true)
-  @SuppressWarnings("removal")
-  default Transaction createTransaction(final LookupTableAccountMeta[] tableAccountMetas) {
-    final var accounts = parseAccounts(Arrays.stream(tableAccountMetas).map(LookupTableAccountMeta::lookupTable));
-    return createTransaction(accounts, tableAccountMetas);
-  }
-
-  /// Creates a mutable transaction from the given instructions and lookup-table metadata; like
-  /// [#createTransaction()], it shares [#data()] and does not serialize the instructions.
-  ///
-  /// A v1 transaction, which has no lookup tables, ignores the table.
-  ///
-  /// @throws IllegalStateException as [#createTransaction()] does
-  /// @deprecated sava will stop creating v0 messages, and a mutable transaction will no longer
-  ///             hold one. Build v1 from a parsed v0 message with
-  ///             [#prototypeTransaction(Instruction\[\])], or sign its bytes as they are with
-  ///             the static signing methods of [Transaction].
-  @Deprecated(forRemoval = true)
-  @SuppressWarnings("removal")
-  Transaction createTransaction(final List<Instruction> instructions, final LookupTableAccountMeta[] tableAccountMetas);
 }
