@@ -5,4 +5,4 @@ software.sava.core.accounts.pbkdf.PBKDFEncryption,decrypt,ConditionalsBoundaryMu
 software.sava.core.accounts.pbkdf.PBKDFEncryption,encrypt,ConditionalsBoundaryMutator,SURVIVED # empty AAD update is a no-op # line 91
 software.sava.core.accounts.pbkdf.PBKDFEncryption,toUtf8Bytes,VoidMethodCallMutator,SURVIVED # unobservable wipe # line 145
 software.sava.core.accounts.pbkdf.Argon2id,derive,NakedReceiverMutator,SURVIVED # builder default restated # line 53
-software.sava.core.accounts.pbkdf.EncryptionEnvelope,toPropertiesString,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # blank prefix strips to empty # line 54
+software.sava.core.accounts.pbkdf.EncryptionEnvelope,toPropertiesString,RemoveConditionalMutator_EQUAL_ELSE,SURVIVED # blank prefix strips to empty # line 70
