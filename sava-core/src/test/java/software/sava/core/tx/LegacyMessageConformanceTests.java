@@ -18,13 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -138,7 +132,8 @@ final class LegacyMessageConformanceTests {
       );
       assertEquals(vector.rustSignatures().size(), CompactU16Encoding.decode(serialized, 0), vector.id());
       assertEquals(signatureOffset + (vector.rustSignatures().size() * Transaction.SIGNATURE_LENGTH),
-          ((TransactionRecord) transaction).messageOffset(), vector.id());
+          ((TransactionRecord) transaction).messageOffset(), vector.id()
+      );
       for (int index = 0; index < vector.rustSignatures().size(); ++index) {
         assertArrayEquals(
             vector.rustSignatures().get(index),
@@ -215,7 +210,7 @@ final class LegacyMessageConformanceTests {
     final var signer = Signer.createFromPrivateKey(rejected.signerSeeds().getFirst());
     final byte[] output = new byte[
         1 + (128 * Transaction.SIGNATURE_LENGTH) + rejected.message().length
-    ];
+        ];
     final int messageOffset = 1 + (128 * Transaction.SIGNATURE_LENGTH);
     System.arraycopy(rejected.message(), 0, output, messageOffset, rejected.message().length);
     // A buffer assembled by hand declares its own signature count, exactly as every createTx path
@@ -386,9 +381,10 @@ final class LegacyMessageConformanceTests {
     final var roles = new HashMap<PublicKey, Role>(accounts.length);
     for (final var account : accounts) {
       assertNull(roles.put(
-          account.publicKey(),
-          new Role(account.feePayer(), account.signer(), account.write())
-      ), () -> "duplicate compiled account " + account.publicKey());
+              account.publicKey(),
+              new Role(account.feePayer(), account.signer(), account.write())
+          ), () -> "duplicate compiled account " + account.publicKey()
+      );
     }
     return roles;
   }
@@ -448,20 +444,20 @@ final class LegacyMessageConformanceTests {
   ) {
     return multipleTables
         ? Transaction.createTx(
-            instructions,
-            serializedLength,
-            sortedAccounts.clone(),
-            new LookupTableAccountMeta[]{
-                LookupTableAccountMeta.createMeta(firstTable),
-                LookupTableAccountMeta.createMeta(secondTable)
-            }
-        )
+        instructions,
+        serializedLength,
+        sortedAccounts.clone(),
+        new LookupTableAccountMeta[]{
+            LookupTableAccountMeta.createMeta(firstTable),
+            LookupTableAccountMeta.createMeta(secondTable)
+        }
+    )
         : Transaction.createTx(
-            instructions,
-            serializedLength,
-            sortedAccounts.clone(),
-            firstTable
-        );
+        instructions,
+        serializedLength,
+        sortedAccounts.clone(),
+        firstTable
+    );
   }
 
   private static AddressLookupTable emptyLookupTable(final int address) {

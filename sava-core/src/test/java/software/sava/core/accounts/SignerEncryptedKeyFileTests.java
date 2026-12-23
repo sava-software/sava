@@ -7,11 +7,7 @@ import software.sava.core.accounts.vanity.FixedSeedSecureRandom;
 import software.sava.core.encoding.Base58;
 import software.sava.core.tx.SignatureScheme;
 
-import java.util.Arrays;
-import java.util.Base64;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
-import java.util.Properties;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static software.sava.core.accounts.Signer.KEY_LENGTH;

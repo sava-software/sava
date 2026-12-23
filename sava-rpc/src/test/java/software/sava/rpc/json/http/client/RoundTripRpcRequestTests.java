@@ -14,11 +14,7 @@ import software.sava.core.tx.TransactionSkeleton;
 import software.sava.rpc.json.http.request.BlockTxDetails;
 import software.sava.rpc.json.http.request.Commitment;
 import software.sava.rpc.json.http.request.LargestAccountsFilter;
-import software.sava.rpc.json.http.response.AccountInfo;
-import software.sava.rpc.json.http.response.Context;
-import software.sava.rpc.json.http.response.IxError;
-import software.sava.rpc.json.http.response.TransactionError;
-import software.sava.rpc.json.http.response.Tx;
+import software.sava.rpc.json.http.response.*;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;

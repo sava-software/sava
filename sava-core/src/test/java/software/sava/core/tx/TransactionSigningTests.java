@@ -243,11 +243,12 @@ final class TransactionSigningTests {
 
     // the slots are distinct: each signer's signature must not verify at the other's index
     assertFalse(fixture.feePayer().publicKey().verifySignature(
-        fixture.tx().serialized(),
-        ((TransactionRecord) fixture.tx()).messageOffset(),
-        fixture.tx().serialized().length - ((TransactionRecord) fixture.tx()).messageOffset(),
-        fixture.signature(1)
-    ), "authority's slot must not verify as the fee payer");
+            fixture.tx().serialized(),
+            ((TransactionRecord) fixture.tx()).messageOffset(),
+            fixture.tx().serialized().length - ((TransactionRecord) fixture.tx()).messageOffset(),
+            fixture.signature(1)
+        ), "authority's slot must not verify as the fee payer"
+    );
   }
 
   @Test

@@ -223,7 +223,8 @@ final class TransactionFactoryTests {
 
     final var accounts = skeleton.parseAccounts(table);
     assertTrue(Arrays.stream(accounts).anyMatch(meta -> meta.publicKey().equals(READ_ACCOUNT)),
-        "table-resolved account must surface when parsing with the table");
+        "table-resolved account must surface when parsing with the table"
+    );
   }
 
   /// A shape wide enough to drive every account-classification branch: a read-only
@@ -326,7 +327,8 @@ final class TransactionFactoryTests {
             List.of(ix), ixLength, TransactionRecord.sortV0Accounts(singleTableAccounts), table1).serialized(),
         Transaction.createTx(
             List.of(ix), ixLength, TransactionRecord.sortV0Accounts(singleMetaAccounts),
-            new LookupTableAccountMeta[]{LookupTableAccountMeta.createMeta(table1)}).serialized()
+            new LookupTableAccountMeta[]{LookupTableAccountMeta.createMeta(table1)}
+        ).serialized()
     );
 
     // null fee payers route identically through the PublicKey and AccountMeta overloads
@@ -341,14 +343,16 @@ final class TransactionFactoryTests {
             new LookupTableAccountMeta[]{
                 LookupTableAccountMeta.createMeta(table1),
                 LookupTableAccountMeta.createMeta(table2)
-            }).serialized(),
+            }
+        ).serialized(),
         Transaction.createTx(
             (PublicKey) null,
             List.of(withFeePayer),
             new LookupTableAccountMeta[]{
                 LookupTableAccountMeta.createMeta(table1),
                 LookupTableAccountMeta.createMeta(table2)
-            }).serialized()
+            }
+        ).serialized()
     );
   }
 
@@ -380,7 +384,8 @@ final class TransactionFactoryTests {
             new LookupTableAccountMeta[]{
                 LookupTableAccountMeta.createMeta(table1),
                 LookupTableAccountMeta.createMeta(table2)
-            }).serialized(),
+            }
+        ).serialized(),
         Transaction.createTx(
             List.of(ix),
             ixLength,
@@ -388,7 +393,8 @@ final class TransactionFactoryTests {
             new LookupTableAccountMeta[]{
                 LookupTableAccountMeta.createMeta(table1),
                 LookupTableAccountMeta.createMeta(table2)
-            }).serialized()
+            }
+        ).serialized()
     );
   }
 

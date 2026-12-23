@@ -10,12 +10,7 @@ import software.sava.core.tx.SignatureScheme;
 import systems.comodal.jsoniter.JsonIterator;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Base64;
-import java.util.List;
-import java.util.Properties;
-import java.util.StringJoiner;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -62,7 +57,8 @@ final class PrivateKeyEncodingTests {
   @Test
   void jsonKeyPairArrayFromJson() {
     final var json = String.format("""
-        {"encoding":"jsonKeyPairArray","secret":%s}""", JSON_ARRAY);
+        {"encoding":"jsonKeyPairArray","secret":%s}""", JSON_ARRAY
+    );
     final var ji = JsonIterator.parse(json.getBytes(StandardCharsets.UTF_8));
     verifySigner(PrivateKeyEncoding.fromJsonPrivateKey(ji));
   }
@@ -70,7 +66,8 @@ final class PrivateKeyEncodingTests {
   @Test
   void jsonKeyPairArrayFromJsonWithPubKey() {
     final var json = String.format("""
-        {"encoding":"jsonKeyPairArray","secret":%s,"pubKey":"%s"}""", JSON_ARRAY, EXPECTED_PUB_KEY);
+        {"encoding":"jsonKeyPairArray","secret":%s,"pubKey":"%s"}""", JSON_ARRAY, EXPECTED_PUB_KEY
+    );
     final var ji = JsonIterator.parse(json.getBytes(StandardCharsets.UTF_8));
     verifySigner(PrivateKeyEncoding.fromJsonPrivateKey(ji));
   }
@@ -78,7 +75,8 @@ final class PrivateKeyEncodingTests {
   @Test
   void base64PrivateKeyFromJson() {
     final var json = String.format("""
-        {"encoding":"base64PrivateKey","secret":"%s"}""", BASE64_PRIVATE_KEY);
+        {"encoding":"base64PrivateKey","secret":"%s"}""", BASE64_PRIVATE_KEY
+    );
     final var ji = JsonIterator.parse(json.getBytes(StandardCharsets.UTF_8));
     verifySigner(PrivateKeyEncoding.fromJsonPrivateKey(ji));
   }
@@ -86,7 +84,8 @@ final class PrivateKeyEncodingTests {
   @Test
   void base64KeyPairFromJson() {
     final var json = String.format("""
-        {"encoding":"base64KeyPair","secret":"%s"}""", BASE64_KEY_PAIR);
+        {"encoding":"base64KeyPair","secret":"%s"}""", BASE64_KEY_PAIR
+    );
     final var ji = JsonIterator.parse(json.getBytes(StandardCharsets.UTF_8));
     verifySigner(PrivateKeyEncoding.fromJsonPrivateKey(ji));
   }
@@ -94,7 +93,8 @@ final class PrivateKeyEncodingTests {
   @Test
   void base58PrivateKeyFromJson() {
     final var json = String.format("""
-        {"encoding":"base58PrivateKey","secret":"%s"}""", BASE58_PRIVATE_KEY);
+        {"encoding":"base58PrivateKey","secret":"%s"}""", BASE58_PRIVATE_KEY
+    );
     final var ji = JsonIterator.parse(json.getBytes(StandardCharsets.UTF_8));
     verifySigner(PrivateKeyEncoding.fromJsonPrivateKey(ji));
   }
@@ -102,7 +102,8 @@ final class PrivateKeyEncodingTests {
   @Test
   void base58KeyPairFromJson() {
     final var json = String.format("""
-        {"encoding":"base58KeyPair","secret":"%s"}""", BASE58_KEY_PAIR);
+        {"encoding":"base58KeyPair","secret":"%s"}""", BASE58_KEY_PAIR
+    );
     final var ji = JsonIterator.parse(json.getBytes(StandardCharsets.UTF_8));
     verifySigner(PrivateKeyEncoding.fromJsonPrivateKey(ji));
   }
@@ -188,7 +189,8 @@ final class PrivateKeyEncodingTests {
       final var json = "{\"secret\":%s,\"encoding\":\"%s\",\"pubKey\":\"%s\"}"
           .formatted(secret.jsonValue(), secret.encoding(), wrongPublicKey);
       final var error = assertThrows(IllegalStateException.class,
-          () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)), secret.encoding().name());
+          () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)), secret.encoding().name()
+      );
       assertEquals("[expected=%s] != [derived=%s]".formatted(wrongPublicKey, EXPECTED_PUB_KEY), error.getMessage());
     }
   }
@@ -198,9 +200,11 @@ final class PrivateKeyEncodingTests {
     for (final var secret : encodedJsonSecrets()) {
       final var json = "{\"secret\":%s}".formatted(secret.jsonValue());
       final var error = assertThrows(IllegalStateException.class,
-          () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)), secret.encoding().name());
+          () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)), secret.encoding().name()
+      );
       assertEquals("Must configure 'encoding' field [jsonKeyPairArray, base64PrivateKey, base64KeyPair, base58PrivateKey, base58KeyPair, base64MlDsa44Seed]",
-          error.getMessage());
+          error.getMessage()
+      );
     }
   }
 
@@ -254,7 +258,8 @@ final class PrivateKeyEncodingTests {
         {"encoding":"jsonKeyPairArray","secret":"not a key","pubKey":"11111111111111111111111111111111"}
         """, """
         [{"secret":"not a key"},null,[3,true]]
-        """)) {
+        """
+    )) {
       assertUnknownValueDoesNotAffectImport(value);
     }
   }
@@ -265,7 +270,8 @@ final class PrivateKeyEncodingTests {
         {"encoding":"base64PrivateKey","metadata":{"secret":"%s"}}
         """.formatted(BASE64_PRIVATE_KEY);
     final var error = assertThrows(IllegalStateException.class,
-        () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)));
+        () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json))
+    );
     assertEquals("Must configure 'secret' field", error.getMessage());
   }
 
@@ -274,7 +280,8 @@ final class PrivateKeyEncodingTests {
     final var json = "{\"encoding\":\"base64PrivateKey\",\"notSecret\":\"%s\"}"
         .formatted(BASE64_PRIVATE_KEY);
     assertThrows(RuntimeException.class,
-        () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)));
+        () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json))
+    );
   }
 
   @Test
@@ -285,7 +292,8 @@ final class PrivateKeyEncodingTests {
     final var malformed = "[" + String.join(",", Arrays.copyOfRange(bytes, 0, 31)) + "]"
         + String.join(",", Arrays.copyOfRange(bytes, 31, bytes.length)) + "]";
     assertThrows(IllegalArgumentException.class,
-        () -> PrivateKeyEncoding.fromJsonArray(JsonIterator.parse(malformed)));
+        () -> PrivateKeyEncoding.fromJsonArray(JsonIterator.parse(malformed))
+    );
   }
 
   private static String keyPairArrayOfLength(final int length) {
@@ -305,10 +313,12 @@ final class PrivateKeyEncodingTests {
       final var json = keyPairArrayOfLength(length);
       final var expected = "Expected 64 elements, found " + length;
       final var direct = assertThrows(IllegalArgumentException.class,
-          () -> PrivateKeyEncoding.fromJsonArray(json.getBytes(StandardCharsets.US_ASCII)));
+          () -> PrivateKeyEncoding.fromJsonArray(json.getBytes(StandardCharsets.US_ASCII))
+      );
       assertEquals(expected, direct.getMessage());
       final var parsed = assertThrows(IllegalArgumentException.class,
-          () -> PrivateKeyEncoding.jsonKeyPairArray.parseSecret(json));
+          () -> PrivateKeyEncoding.jsonKeyPairArray.parseSecret(json)
+      );
       assertEquals(expected, parsed.getMessage());
     }
     verifySigner(PrivateKeyEncoding.fromJsonArray(keyPairArrayOfLength(64).getBytes(StandardCharsets.US_ASCII)));
@@ -435,9 +445,11 @@ final class PrivateKeyEncodingTests {
   void jsonObjectWithoutSecretOrEncodingNamesTheRequiredEncoding() {
     for (final var json : List.of("{}", "{\"pubKey\":\"%s\"}".formatted(EXPECTED_PUB_KEY))) {
       final var error = assertThrows(IllegalStateException.class,
-          () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)));
+          () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json))
+      );
       assertEquals("Must configure 'encoding' field [jsonKeyPairArray, base64PrivateKey, base64KeyPair, base58PrivateKey, base58KeyPair, base64MlDsa44Seed]",
-          error.getMessage());
+          error.getMessage()
+      );
     }
   }
 
@@ -542,7 +554,8 @@ final class PrivateKeyEncodingTests {
       props.setProperty("signer.encoding", blank);
       props.setProperty("signer.secret", BASE64_PRIVATE_KEY);
       final var error = assertThrows(IllegalArgumentException.class,
-          () -> PrivateKeyEncoding.fromProperties("signer", props));
+          () -> PrivateKeyEncoding.fromProperties("signer", props)
+      );
       assertEquals("Missing required property: signer.encoding", error.getMessage());
     }
   }
@@ -554,7 +567,8 @@ final class PrivateKeyEncodingTests {
       props.setProperty("signer.encoding", "base64PrivateKey");
       props.setProperty("signer.secret", blank);
       final var error = assertThrows(IllegalArgumentException.class,
-          () -> PrivateKeyEncoding.fromProperties("signer", props));
+          () -> PrivateKeyEncoding.fromProperties("signer", props)
+      );
       assertEquals("Missing required property: signer.secret", error.getMessage());
     }
   }
@@ -587,8 +601,9 @@ final class PrivateKeyEncodingTests {
   @Test
   void jsonWithWrongPubKeyThrows() {
     final var json = String.format("""
-        {"encoding":"base58PrivateKey","secret":"%s","pubKey":"%s"}""",
-        BASE58_PRIVATE_KEY, "11111111111111111111111111111111");
+            {"encoding":"base58PrivateKey","secret":"%s","pubKey":"%s"}""",
+        BASE58_PRIVATE_KEY, "11111111111111111111111111111111"
+    );
     final var ji = JsonIterator.parse(json.getBytes(StandardCharsets.UTF_8));
     assertThrows(IllegalStateException.class, () -> PrivateKeyEncoding.fromJsonPrivateKey(ji));
   }
@@ -651,7 +666,8 @@ final class PrivateKeyEncodingTests {
     for (final var encoding : PrivateKeyEncoding.values()) {
       final var json = "{\"encoding\":\"%s\"}".formatted(encoding);
       final var failure = assertThrowsExactly(IllegalStateException.class,
-          () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)), json);
+          () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)), json
+      );
       assertEquals("Must configure 'secret' field", failure.getMessage());
     }
   }

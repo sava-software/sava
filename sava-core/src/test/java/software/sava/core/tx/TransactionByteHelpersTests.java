@@ -162,7 +162,9 @@ final class TransactionByteHelpersTests {
     }
   }
 
-  private static void assertSignedWithHash(final Transaction tx, final byte[] expectedHash, final List<Signer> signers) {
+  private static void assertSignedWithHash(final Transaction tx,
+                                           final byte[] expectedHash,
+                                           final List<Signer> signers) {
     assertSignedWithHash(tx.serialized(), expectedHash, signers);
   }
 

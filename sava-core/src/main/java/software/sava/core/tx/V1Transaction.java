@@ -155,7 +155,8 @@ sealed class V1Transaction extends BaseTransaction permits V2Transaction {
     final int priorityFeeOffset = configValueOffset(PRIORITY_FEE_MASK);
     setComputeUnitLimit(computeUnitLimit);
     ByteUtil.putInt64LE(data, priorityFeeOffset,
-        TxBuilder.computeUnitPriceToPriorityFeeLamports(microLamportsPerComputeUnit, computeUnitLimit));
+        TxBuilder.computeUnitPriceToPriorityFeeLamports(microLamportsPerComputeUnit, computeUnitLimit)
+    );
     return this;
   }
 

@@ -95,9 +95,10 @@ final class V1SignatureLayoutTests {
     assertEquals(expectedMessage, thrown.getMessage());
 
     assertEquals(expectedMessage, assertThrowsExactly(
-        IllegalStateException.class,
-        () -> skeleton.createTransaction(accounts)
-    ).getMessage());
+            IllegalStateException.class,
+            () -> skeleton.createTransaction(accounts)
+        ).getMessage()
+    );
 
     assertArrayEquals(before, skeleton.data(), "a rejected conversion must not mutate the parsed bytes");
   }
@@ -437,13 +438,15 @@ final class V1SignatureLayoutTests {
     // Both assertions are cryptographic, not probabilistic: an ed25519 signature over
     // data[0, messageEnd - 1) cannot verify over data[0, messageEnd).
     assertFalse(feePayer.publicKey().verifySignature(
-        preFixBuffer, 0, messageEnd,
-        Arrays.copyOfRange(preFixBuffer, impliedSignaturesOffset, impliedSignaturesOffset + SIGNATURE_LENGTH)
-    ), "the pre-fix layout signs a message one byte shorter than the parsed message");
+            preFixBuffer, 0, messageEnd,
+            Arrays.copyOfRange(preFixBuffer, impliedSignaturesOffset, impliedSignaturesOffset + SIGNATURE_LENGTH)
+        ), "the pre-fix layout signs a message one byte shorter than the parsed message"
+    );
     assertFalse(feePayer.publicKey().verifySignature(
-        preFixBuffer, 0, messageEnd,
-        Arrays.copyOfRange(preFixBuffer, messageEnd, messageEnd + SIGNATURE_LENGTH)
-    ), "nor is a valid signature recoverable from the correctly located slot");
+            preFixBuffer, 0, messageEnd,
+            Arrays.copyOfRange(preFixBuffer, messageEnd, messageEnd + SIGNATURE_LENGTH)
+        ), "nor is a valid signature recoverable from the correctly located slot"
+    );
   }
 
   /// Pins the same guard against a payload padded by one byte, where the implied signature offset
@@ -584,9 +587,10 @@ final class V1SignatureLayoutTests {
         "the pre-fix layout writes the fee payer signature into the second slot"
     );
     assertFalse(feePayer.publicKey().verifySignature(
-        preFixBuffer, 0, messageEnd,
-        Arrays.copyOfRange(preFixBuffer, preFixSigOffset, preFixBuffer.length)
-    ), "the pre-fix layout signs a span that is not the v1 message");
+            preFixBuffer, 0, messageEnd,
+            Arrays.copyOfRange(preFixBuffer, preFixSigOffset, preFixBuffer.length)
+        ), "the pre-fix layout signs a span that is not the v1 message"
+    );
   }
 
   /// Pins the same guard for an over-supplied collection, which is the destructive direction: the

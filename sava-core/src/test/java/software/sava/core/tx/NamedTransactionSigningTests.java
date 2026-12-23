@@ -138,7 +138,8 @@ final class NamedTransactionSigningTests {
           final byte[] expectedSignature = signature.sign();
           assertEquals(SIGNATURE_LENGTH, expectedSignature.length);
           System.arraycopy(expectedSignature, 0, expected,
-              signatureStart(tx) + slot * SIGNATURE_LENGTH, SIGNATURE_LENGTH);
+              signatureStart(tx) + slot * SIGNATURE_LENGTH, SIGNATURE_LENGTH
+          );
         }
 
         assertThrows(IllegalArgumentException.class, () -> tx.sign(foreignSigners));
@@ -196,7 +197,8 @@ final class NamedTransactionSigningTests {
         assertThrows(IllegalArgumentException.class, () -> Transaction.signInOrder(wrongCount, tx.serialized()));
         assertArrayEquals(before, tx.serialized());
         assertThrows(IllegalArgumentException.class,
-            () -> Transaction.signInOrderAndBase64Encode(wrongCount, tx.serialized()));
+            () -> Transaction.signInOrderAndBase64Encode(wrongCount, tx.serialized())
+        );
         assertArrayEquals(before, tx.serialized());
       }
       for (final var badAssignment : List.of(List.of(feePayer, feePayer), List.of(feePayer, unknown))) {
@@ -318,6 +320,7 @@ final class NamedTransactionSigningTests {
     }
     assertArrayEquals(Arrays.copyOfRange(before, 0, signaturesOffset), Arrays.copyOfRange(out, 0, signaturesOffset));
     assertArrayEquals(Arrays.copyOfRange(before, signaturesEnd, before.length),
-        Arrays.copyOfRange(out, signaturesEnd, out.length));
+        Arrays.copyOfRange(out, signaturesEnd, out.length)
+    );
   }
 }

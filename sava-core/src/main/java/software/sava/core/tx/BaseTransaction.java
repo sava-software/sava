@@ -6,8 +6,8 @@ import software.sava.core.encoding.Base58;
 
 import java.util.*;
 
-import static software.sava.core.encoding.CompactU16Encoding.signedByte;
 import static software.sava.core.accounts.PublicKey.PUBLIC_KEY_LENGTH;
+import static software.sava.core.encoding.CompactU16Encoding.signedByte;
 
 abstract class BaseTransaction implements Transaction {
 

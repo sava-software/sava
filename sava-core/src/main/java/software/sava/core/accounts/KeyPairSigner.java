@@ -4,7 +4,10 @@ import software.sava.core.tx.SignatureScheme;
 import software.sava.core.tx.SignerKey;
 import software.sava.core.tx.Transaction;
 
-import java.security.*;
+import java.security.InvalidKeyException;
+import java.security.NoSuchAlgorithmException;
+import java.security.PrivateKey;
+import java.security.Signature;
 import java.security.spec.EdECPrivateKeySpec;
 import java.security.spec.InvalidKeySpecException;
 

@@ -11,13 +11,7 @@ import java.net.URLClassLoader;
 import java.util.Arrays;
 import java.util.HexFormat;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /// What [Signer]'s static methods do with a private key, a public key or a key pair that is null,
 /// too short, too long or the wrong one. These are behaviours a caller can observe and none is

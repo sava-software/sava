@@ -9,11 +9,7 @@ import software.sava.core.accounts.meta.AccountMeta;
 import software.sava.core.accounts.meta.LookupTableAccountMeta;
 import software.sava.core.encoding.ByteUtil;
 
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.List;
-import java.util.SequencedCollection;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static software.sava.core.accounts.PublicKey.PUBLIC_KEY_LENGTH;
@@ -247,14 +243,17 @@ final class SigningCountTests {
 
     final var expected = "A transaction of 40 bytes cannot hold a signature.";
     assertEquals(expected, assertThrowsExactly(
-        IllegalArgumentException.class, () -> BaseTransaction.feePayerSignatureOffset(tooShort)
-    ).getMessage());
+            IllegalArgumentException.class, () -> BaseTransaction.feePayerSignatureOffset(tooShort)
+        ).getMessage()
+    );
     assertEquals(expected, assertThrowsExactly(
-        IllegalArgumentException.class, () -> Transaction.getBase58Id(tooShort)
-    ).getMessage());
+            IllegalArgumentException.class, () -> Transaction.getBase58Id(tooShort)
+        ).getMessage()
+    );
     assertEquals(expected, assertThrowsExactly(
-        IllegalArgumentException.class, () -> Transaction.getId(tooShort)
-    ).getMessage());
+            IllegalArgumentException.class, () -> Transaction.getId(tooShort)
+        ).getMessage()
+    );
   }
 
   /// The complement: a buffer declaring *no* signatures has nothing to bound, so the same short
@@ -267,8 +266,9 @@ final class SigningCountTests {
 
     assertEquals(-1, BaseTransaction.feePayerSignatureOffset(noSigners));
     assertEquals("Transaction has not been signed by the fee payer yet.", assertThrowsExactly(
-        IllegalStateException.class, () -> Transaction.getId(noSigners)
-    ).getMessage());
+            IllegalStateException.class, () -> Transaction.getId(noSigners)
+        ).getMessage()
+    );
   }
 
   /// A zero count must also suppress the fee payer scan itself, not just the length bound. Here the
@@ -283,8 +283,9 @@ final class SigningCountTests {
 
     assertEquals(-1, BaseTransaction.feePayerSignatureOffset(noSigners));
     assertEquals("Transaction has not been signed by the fee payer yet.", assertThrowsExactly(
-        IllegalStateException.class, () -> Transaction.getBase58Id(noSigners)
-    ).getMessage());
+            IllegalStateException.class, () -> Transaction.getBase58Id(noSigners)
+        ).getMessage()
+    );
   }
 
   /// The scan window is exactly the fee payer's own 64 bytes: `[1, 65)` for legacy. A single

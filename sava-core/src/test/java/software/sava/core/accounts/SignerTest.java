@@ -12,12 +12,7 @@ import software.sava.core.tx.Transaction;
 import javax.crypto.AEADBadTagException;
 import java.io.StringReader;
 import java.math.BigInteger;
-import java.security.GeneralSecurityException;
-import java.security.InvalidKeyException;
-import java.security.PrivateKey;
-import java.security.ProviderException;
-import java.security.Signature;
-import java.security.SignatureException;
+import java.security.*;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
@@ -120,7 +115,9 @@ final class SignerTest {
     assertTrue(verified);
   }
 
-  /** The JDK Ed25519 verifier is independent of Sava's raw-key Bouncy Castle path. */
+  /**
+   * The JDK Ed25519 verifier is independent of Sava's raw-key Bouncy Castle path.
+   */
   @Test
   void stringVerificationUsesTheEntireUtf8Message() {
     final var msg = "é";

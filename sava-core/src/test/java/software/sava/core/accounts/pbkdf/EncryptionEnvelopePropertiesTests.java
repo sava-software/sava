@@ -9,11 +9,7 @@ import software.sava.core.tx.SignatureScheme;
 import javax.crypto.AEADBadTagException;
 import java.io.IOException;
 import java.io.StringReader;
-import java.util.Base64;
-import java.util.HashSet;
-import java.util.Properties;
-import java.util.Random;
-import java.util.Set;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -172,7 +168,8 @@ final class EncryptionEnvelopePropertiesTests {
           "salt": "AQID",
           "iv": "BAUG",
           "secret": "BwgJ"
-        }""", pbkdf2.toJson());
+        }""", pbkdf2.toJson()
+    );
 
     final var argon2id = new EncryptionEnvelope(
         KeyDerivation.createArgon2id(Argon2id.MIN_MEMORY_KB, 2, Argon2id.MIN_ITERATIONS),
@@ -191,7 +188,8 @@ final class EncryptionEnvelopePropertiesTests {
           "salt": "AQID",
           "iv": "BAUG",
           "secret": "BwgJ"
-        }""".formatted(Base64.getEncoder().encodeToString(AAD)), argon2id.toJson(PUBLIC_KEY));
+        }""".formatted(Base64.getEncoder().encodeToString(AAD)), argon2id.toJson(PUBLIC_KEY)
+    );
 
     assertEquals("""
         {
@@ -204,7 +202,8 @@ final class EncryptionEnvelopePropertiesTests {
           "salt": "AQID",
           "iv": "BAUG",
           "secret": "BwgJ"
-        }""", pbkdf2.toJson("\"label\": \"hot\",\n\"wallet\": 7,\n"));
+        }""", pbkdf2.toJson("\"label\": \"hot\",\n\"wallet\": 7,\n")
+    );
   }
 
   /// Every output format writes the scheme's name, before the KDF. Key files depend on that name, so it

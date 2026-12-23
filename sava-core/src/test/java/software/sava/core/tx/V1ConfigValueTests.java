@@ -13,10 +13,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static software.sava.core.tx.TxBuilderImpl.V1_INSTRUCTION_HEADER_LENGTH;
-import static software.sava.core.tx.V1TransactionSkeleton.ACCOUNT_DATA_SIZE_LIMIT_MASK;
-import static software.sava.core.tx.V1TransactionSkeleton.COMPUTE_UNIT_LIMIT_MASK;
-import static software.sava.core.tx.V1TransactionSkeleton.HEAP_SIZE_MASK;
-import static software.sava.core.tx.V1TransactionSkeleton.PRIORITY_FEE_MASK;
+import static software.sava.core.tx.V1TransactionSkeleton.*;
 
 /// Covers the v1 ConfigValue block and the invoked-program indexes derived from the fixed-width
 /// InstructionHeaders.
@@ -299,6 +296,7 @@ final class V1ConfigValueTests {
     assertCarriesOnly(ACCOUNT_DATA_SIZE_LIMIT_MASK, 0L, 0, ACCOUNT_DATA_SIZE_LIMIT, 0);
     assertCarriesOnly(HEAP_SIZE_MASK, 0L, 0, 0, HEAP_SIZE);
   }
+
   /// The two-argument fee conversion validates both ConfigValue slots before writing either. A
   /// builder-produced v1 transaction carries the compute-unit-limit slot but no priority-fee pair
   /// unless a fee was requested, which is exactly the shape where a naive

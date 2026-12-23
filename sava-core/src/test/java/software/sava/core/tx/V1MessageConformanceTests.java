@@ -14,15 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -298,11 +290,14 @@ final class V1MessageConformanceTests {
 
       assertConfigValue(vector, wire, PRIORITY_FEE, V1TransactionSkeleton.PRIORITY_FEE_MASK, skeleton.priorityFeeLamports());
       assertConfigValue(vector, wire, COMPUTE_UNIT_LIMIT, V1TransactionSkeleton.COMPUTE_UNIT_LIMIT_MASK,
-          Integer.toUnsignedLong(skeleton.computeUnitLimit()));
+          Integer.toUnsignedLong(skeleton.computeUnitLimit())
+      );
       assertConfigValue(vector, wire, ACCOUNT_DATA_SIZE_LIMIT, V1TransactionSkeleton.ACCOUNT_DATA_SIZE_LIMIT_MASK,
-          Integer.toUnsignedLong(skeleton.accountDataSizeLimit()));
+          Integer.toUnsignedLong(skeleton.accountDataSizeLimit())
+      );
       assertConfigValue(vector, wire, HEAP_SIZE, V1TransactionSkeleton.HEAP_SIZE_MASK,
-          Integer.toUnsignedLong(skeleton.heapSize()));
+          Integer.toUnsignedLong(skeleton.heapSize())
+      );
 
       // The config block starts where the addresses end, and is four bytes per set mask bit —
       // which only works out because the priority fee occupies two bits and eight bytes.

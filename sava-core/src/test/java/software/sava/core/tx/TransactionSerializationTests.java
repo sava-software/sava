@@ -1146,8 +1146,9 @@ final class TransactionSerializationTests {
 
     // The conversions are inverses whenever the fee scales to a whole micro-lamport price.
     assertEquals(25_000L, TxBuilder.computeUnitPriceToPriorityFeeLamports(
-        TransactionRecord.priorityFeeLamportsToComputeUnitPrice(25_000L, 200_000), 200_000
-    ));
+            TransactionRecord.priorityFeeLamportsToComputeUnitPrice(25_000L, 200_000), 200_000
+        )
+    );
 
     // Fractional prices are rounded up: 1 lamport over the 1.4 million maximum.
     assertEquals(1L, TransactionRecord.priorityFeeLamportsToComputeUnitPrice(1L, 1_400_000));
