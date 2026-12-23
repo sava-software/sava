@@ -10,7 +10,6 @@ import software.sava.core.tx.SignatureScheme;
 import software.sava.core.tx.SignerKey;
 
 import java.security.PrivateKey;
-import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Properties;
@@ -156,38 +155,12 @@ public interface Signer {
     return new KeyPairSigner(publicKey, privateKey);
   }
 
-  /// The ML-DSA-44 signer of the key SIMD-0759 has wallets derive from `seed`, so that a seed
-  /// gives the same address in each of them, signing with fresh randomness. `seed` is neither kept
-  /// nor changed.
-  ///
-  /// Its [#publicKey()] is the typed signer address at the canonical bump. It signs v2 messages
-  /// only, with that address as the FIPS 204 context, and refuses any other message with
-  /// [IllegalArgumentException], writing nothing.
-  ///
-  /// @throws IllegalArgumentException if `seed` is not 32 bytes
-  static Signer createMlDsa44Signer(final byte[] seed) {
-    return createMlDsa44Signer(seed, SECURE_RANDOM);
-  }
-
-  /// As [#createMlDsa44Signer(byte\[\])], but the signer draws the randomness of each signature
-  /// from `secureRandom`, on the thread that signs.
-  ///
-  /// @throws IllegalArgumentException if `seed` is not 32 bytes
-  static Signer createMlDsa44Signer(final byte[] seed, final SecureRandom secureRandom) {
-    return MlDsa44.createSigner(seed, secureRandom);
-  }
-
-  /// As [#createMlDsa44Signer(byte\[\])], but the signer gives one message the same signature
-  /// every time.
-  ///
-  /// @throws IllegalArgumentException if `seed` is not 32 bytes
-  static Signer createDeterministicMlDsa44Signer(final byte[] seed) {
-    return MlDsa44.createDeterministicSigner(seed);
-  }
-
-  /// Encrypts `key` with `password`: a 32-byte private key, with the public key it derives as
-  /// the envelope's associated data, or a 64-byte key pair, with its public half. The associated
+  /// Encrypts `key` with `password`: a 32-byte Ed25519 private key, with the public key it derives
+  /// as the envelope's associated data, or a 64-byte key pair, with its public half. The associated
   /// data is not encrypted, and a key file states it in the clear.
+  ///
+  /// The key file always loads as an Ed25519 signer. For an ML-DSA-44 seed, use
+  /// [MlDsa44#encryptSeed(byte\[\], char\[\], KeyDerivation)] instead.
   ///
   /// A 64-byte `key` is first checked by [#validateKeyPair(byte\[\])]. A key whose second half
   /// is not the public key of its first is refused there, a pair with its public half first
@@ -211,6 +184,9 @@ public interface Signer {
     return PBKDFEncryption.encrypt(password, SECURE_RANDOM, key, kdf, publicKey);
   }
 
+  /// Loads the signer in an encrypted key file. The optional `signatureScheme` property names the key's
+  /// [SignatureScheme]. Without it, the key is read as Ed25519. The signer's address must match the one
+  /// in the file.
   static Signer fromProperties(final String prefix, final Properties properties, final char[] password) {
     final var resolvedPrefix = prefix == null || prefix.isBlank()
         ? ""
@@ -229,23 +205,43 @@ public interface Signer {
     } else {
       publicKey = PublicKey.fromBase58Encoded(pubKeyValue.strip());
     }
+    final var schemeValue = properties.getProperty(resolvedPrefix + "signatureScheme");
+    final boolean unnamed = schemeValue == null || schemeValue.isBlank();
+    final SignatureScheme scheme;
+    if (unnamed) {
+      scheme = SignatureScheme.ED25519;
+    } else {
+      try {
+        scheme = SignatureScheme.valueOf(schemeValue.strip());
+      } catch (final IllegalArgumentException e) {
+        throw new IllegalArgumentException(
+            "Unsupported '" + resolvedPrefix + "signatureScheme': " + schemeValue.strip(), e);
+      }
+    }
     final var secret = PBKDFEncryption.decrypt(resolvedPrefix, properties, password, publicKey.toByteArray());
     try {
-      final Signer signer;
-      if (secret.length == KEY_LENGTH) {
-        signer = Signer.createFromPrivateKey(secret);
-      } else if (secret.length == KEY_LENGTH << 1) {
-        signer = Signer.createFromKeyPair(secret);
-      } else {
-        throw new IllegalArgumentException("Invalid private key or key pair length");
-      }
+      final var signer = createSigner(scheme, secret);
       if (!publicKey.equals(signer.publicKey())) {
-        throw new IllegalStateException(String.format("[expected=%s] != [derived=%s]", publicKey, signer.publicKey()));
+        final var mismatch = String.format("[expected=%s] != [derived=%s]", publicKey, signer.publicKey());
+        throw new IllegalStateException(unnamed
+            ? mismatch + ". No '" + resolvedPrefix + "signatureScheme' is given, so the secret was read as an Ed25519 key."
+            : mismatch);
       }
       return signer;
     } finally {
       Arrays.fill(secret, (byte) 0);
     }
+  }
+
+  private static Signer createSigner(final SignatureScheme scheme, final byte[] secret) {
+    return switch (scheme) {
+      case ED25519 -> switch (secret.length) {
+        case KEY_LENGTH -> createFromPrivateKey(secret);
+        case KEY_LENGTH << 1 -> createFromKeyPair(secret);
+        default -> throw new IllegalArgumentException("Invalid private key or key pair length");
+      };
+      case ML_DSA_44 -> MlDsa44.createSigner(secret);
+    };
   }
 
   static Signer fromProperties(final Properties properties, final char[] password) {

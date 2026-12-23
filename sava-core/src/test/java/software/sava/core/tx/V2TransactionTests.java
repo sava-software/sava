@@ -2,6 +2,7 @@ package software.sava.core.tx;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import software.sava.core.accounts.MlDsa44;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.Signer;
 import software.sava.core.accounts.SolanaAccounts;
@@ -40,8 +41,8 @@ final class V2TransactionTests {
 
   static final Signer ED_A_SIGNER = Signer.createFromPrivateKey(ED_A);
   static final Signer ED_B_SIGNER = Signer.createFromPrivateKey(ED_B);
-  static final Signer ML_A_SIGNER = Signer.createDeterministicMlDsa44Signer(ML_A);
-  static final Signer ML_B_SIGNER = Signer.createDeterministicMlDsa44Signer(ML_B);
+  static final Signer ML_A_SIGNER = MlDsa44.createDeterministicSigner(ML_A);
+  static final Signer ML_B_SIGNER = MlDsa44.createDeterministicSigner(ML_B);
 
   private static final String BASE58_ID_REFUSAL =
       "A v2 transaction has no Base58 id; Transaction.getId gives its 32-byte id.";
@@ -483,7 +484,7 @@ final class V2TransactionTests {
     final byte[] data = edgenet("t4_mldsa_then_ed25519");
     final byte[] before = data.clone();
     final var transaction = createTransaction(data);
-    final var signer = Signer.createDeterministicMlDsa44Signer(ML_A);
+    final var signer = MlDsa44.createDeterministicSigner(ML_A);
     for (final int index : new int[]{-1, 2}) {
       assertEquals(
           "Invalid signer index " + index + " for transaction with 2 required signers.",

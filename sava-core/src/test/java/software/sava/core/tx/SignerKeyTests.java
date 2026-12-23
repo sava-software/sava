@@ -1,14 +1,15 @@
 package software.sava.core.tx;
 
 import org.junit.jupiter.api.Test;
+import software.sava.core.accounts.MlDsa44;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.Signer;
 import software.sava.core.accounts.SolanaAccounts;
 import software.sava.core.crypto.Hash;
+import software.sava.core.encoding.Jex;
 
 import java.io.IOException;
 import java.util.Arrays;
-import java.util.HexFormat;
 import java.util.List;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
@@ -34,12 +35,8 @@ final class SignerKeyTests {
     return seed;
   }
 
-  private static byte[] publicKey(final SignerKey key) {
-    return Arrays.copyOfRange(key.publicKey(), key.publicKeyOffset(), key.publicKeyOffset() + PUBLIC_KEY_LENGTH);
-  }
-
   private static byte[] referencePublicKey() {
-    return publicKey(Signer.createDeterministicMlDsa44Signer(referenceSeed()).key());
+    return MlDsa44.createDeterministicSigner(referenceSeed()).key().publicKey();
   }
 
   /// Each ML-DSA-44 entry's key derives its signer's address at the entry's bump, which is the
@@ -62,11 +59,9 @@ final class SignerKeyTests {
       assertEquals(signer, found.address(), name);
       assertEquals(bump, found.bump(), name);
       assertSame(publicKey, found.publicKey());
-      assertEquals(0, found.publicKeyOffset());
       final var viewed = SignerKey.view(ML_DSA_44, signer, data, entry);
       assertEquals(bump, viewed.bump(), name);
       assertSame(data, viewed.publicKey());
-      assertEquals(entry + 2, viewed.publicKeyOffset(), name);
       entry += ML_DSA_44_ENTRY;
     }
   }
@@ -161,20 +156,21 @@ final class SignerKeyTests {
     final var key = signer.key();
     assertEquals(ED25519, key.scheme());
     assertEquals(signer.publicKey(), key.address());
+    assertArrayEquals(signer.publicKey().toByteArray(), key.publicKey());
   }
 
   /// The reference seed's public key hashes as in `MlDsa44Tests`.
   @Test
   void anMlDsa44SignersKeyIsItsTypedSignerKey() {
-    final var signer = Signer.createDeterministicMlDsa44Signer(referenceSeed());
+    final var signer = MlDsa44.createDeterministicSigner(referenceSeed());
     final var key = signer.key();
     assertEquals(ML_DSA_44, key.scheme());
-    assertEquals(ML_DSA_44, Signer.createMlDsa44Signer(referenceSeed()).key().scheme());
+    assertEquals(ML_DSA_44, MlDsa44.createSigner(referenceSeed()).key().scheme());
     assertEquals(signer.publicKey(), key.address());
     assertEquals(253, key.bump());
     assertEquals(
         "7b23206e4dcccb0e31ebf5983ea3690ef755e204341c8e726e7f8ec177869ca7",
-        HexFormat.of().formatHex(Hash.sha256(publicKey(key)))
+        Jex.encode(Hash.sha256(key.publicKey()))
     );
   }
 }

@@ -1,5 +1,6 @@
 package software.sava.rpc.json;
 
+import software.sava.core.accounts.MlDsa44;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.Signer;
 import software.sava.core.encoding.Base58;
@@ -21,14 +22,18 @@ public enum PrivateKeyEncoding {
   base64PrivateKey,
   base64KeyPair,
   base58PrivateKey,
-  base58KeyPair;
+  base58KeyPair,
+  /// The 32-byte seed that [MlDsa44#createSigner(byte\[\])] takes, which is not the key
+  /// generation seed of FIPS 204.
+  base64MlDsa44Seed;
 
   private static final FieldMatcher ENCODINGS = FieldMatcher.of(
       "jsonKeyPairArray",
       "base64PrivateKey",
       "base64KeyPair",
       "base58PrivateKey",
-      "base58KeyPair"
+      "base58KeyPair",
+      "base64MlDsa44Seed"
   );
 
   private static final CharBufferFunction<PrivateKeyEncoding> JSON_PARSER = (buf, offset, len) -> switch (ENCODINGS.match(buf, offset, len)) {
@@ -37,6 +42,7 @@ public enum PrivateKeyEncoding {
     case 2 -> PrivateKeyEncoding.base64KeyPair;
     case 3 -> PrivateKeyEncoding.base58PrivateKey;
     case 4 -> PrivateKeyEncoding.base58KeyPair;
+    case 5 -> PrivateKeyEncoding.base64MlDsa44Seed;
     default ->
         throw new IllegalArgumentException(new String(buf, offset, len) + " private key encoding is not supported.");
   };
@@ -84,6 +90,7 @@ public enum PrivateKeyEncoding {
       case base64KeyPair -> Signer.createFromKeyPair(ji.decodeBase64String());
       case base58PrivateKey -> Signer.createFromPrivateKey(ji.applyChars(Base58::decode));
       case base58KeyPair -> Signer.createFromKeyPair(ji.applyChars(Base58::decode));
+      case base64MlDsa44Seed -> MlDsa44.createSigner(ji.decodeBase64String());
     };
   }
 
@@ -117,6 +124,7 @@ public enum PrivateKeyEncoding {
       case base64KeyPair -> Signer.createFromKeyPair(Base64.getDecoder().decode(secret));
       case base58PrivateKey -> Signer.createFromPrivateKey(Base58.decode(secret));
       case base58KeyPair -> Signer.createFromKeyPair(Base58.decode(secret));
+      case base64MlDsa44Seed -> MlDsa44.createSigner(Base64.getDecoder().decode(secret));
     };
   }
 

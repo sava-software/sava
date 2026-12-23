@@ -20,6 +20,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
@@ -53,7 +54,7 @@ final class MlDsa44SignerTests {
     return vectors;
   }
 
-  private static byte[] edgenet(final String name) {
+  static byte[] edgenet(final String name) {
     final byte[] transaction = edgenetTransactions().get(name);
     assertNotNull(transaction, name);
     return transaction;
@@ -111,7 +112,7 @@ final class MlDsa44SignerTests {
   @Test
   void aDeterministicSignerReproducesEachLandedSignature() {
     final byte[] seedA = ML_A.clone();
-    final var a = Signer.createDeterministicMlDsa44Signer(seedA);
+    final var a = MlDsa44.createDeterministicSigner(seedA);
     assertArrayEquals(ML_A, seedA);
     Arrays.fill(seedA, (byte) 0);
     assertReproduces(a, "t2_mldsa_deterministic", 0);
@@ -119,7 +120,7 @@ final class MlDsa44SignerTests {
     assertReproduces(a, "t6_mixed_over_4096", 0);
     assertReproduces(a, "t7_two_mldsa", 0);
 
-    final var b = Signer.createDeterministicMlDsa44Signer(ML_B);
+    final var b = MlDsa44.createDeterministicSigner(ML_B);
     assertReproduces(b, "t5_ed25519_then_mldsa", 1);
     assertReproduces(b, "t7_two_mldsa", 1);
 
@@ -138,7 +139,7 @@ final class MlDsa44SignerTests {
     final var slot = TransactionSkeleton.deserializeSkeleton(data).signatureSlot(0);
     Arrays.fill(data, slot.signatureOffset(), slot.signatureOffset() + SIGNATURE_LENGTH, (byte) 0);
 
-    final var signer = Signer.createDeterministicMlDsa44Signer(ML_A);
+    final var signer = MlDsa44.createDeterministicSigner(ML_A);
     assertEquals(
         slot.signatureOffset() + SIGNATURE_LENGTH,
         signer.sign(data, slot.messageOffset(), slot.messageLength(), slot.signatureOffset())
@@ -151,10 +152,10 @@ final class MlDsa44SignerTests {
     final byte[] t2 = edgenet("t2_mldsa_deterministic");
     final byte[] message = message(t2);
     final byte[] seed = ML_A.clone();
-    final var signer = Signer.createMlDsa44Signer(seed);
+    final var signer = MlDsa44.createSigner(seed);
     assertArrayEquals(ML_A, seed);
     Arrays.fill(seed, (byte) 0);
-    assertEquals(Signer.createDeterministicMlDsa44Signer(ML_A).publicKey(), signer.publicKey());
+    assertEquals(MlDsa44.createDeterministicSigner(ML_A).publicKey(), signer.publicKey());
     final byte[] context = signer.publicKey().toByteArray();
 
     final byte[] first = signer.sign(message);
@@ -172,7 +173,7 @@ final class MlDsa44SignerTests {
     assertTrue(verifies(mlAPublicKey(), t3Signer.toByteArray(), message(t3), landedSignature(t3, 0)));
     assertFalse(Arrays.equals(
         landedSignature(t3, 0),
-        Signer.createDeterministicMlDsa44Signer(ML_A).sign(message(t3))
+        MlDsa44.createDeterministicSigner(ML_A).sign(message(t3))
     ));
   }
 
@@ -190,7 +191,7 @@ final class MlDsa44SignerTests {
     };
     final byte[] t2 = edgenet("t2_mldsa_deterministic");
     final byte[] message = message(t2);
-    final var signer = Signer.createMlDsa44Signer(ML_A, zerosThenOnes);
+    final var signer = MlDsa44.createSigner(ML_A, zerosThenOnes);
     assertArrayEquals(landedSignature(t2, 0), signer.sign(message));
 
     final byte[] second = signer.sign(message);
@@ -199,10 +200,21 @@ final class MlDsa44SignerTests {
   }
 
   @Test
+  void threadsCanShareASigner() {
+    final byte[] t2 = edgenet("t2_mldsa_deterministic");
+    final byte[] t4 = edgenet("t4_mldsa_then_ed25519");
+    final var signer = MlDsa44.createDeterministicSigner(ML_A);
+    IntStream.range(0, 256).parallel().forEach(i -> {
+      final byte[] transaction = (i & 1) == 0 ? t2 : t4;
+      assertArrayEquals(landedSignature(transaction, 0), signer.sign(message(transaction)));
+    });
+  }
+
+  @Test
   void aSignatureMadeWithAnEmptyContextIsNotTheSigners() {
     final byte[] n1 = edgenet("n1_empty_context");
     final var n1Signer = TransactionSkeleton.deserializeSkeleton(n1).parseSignerPublicKeys()[0];
-    final var signer = Signer.createDeterministicMlDsa44Signer(ML_A);
+    final var signer = MlDsa44.createDeterministicSigner(ML_A);
     assertEquals(n1Signer, signer.publicKey());
 
     final byte[] message = message(n1);
@@ -212,9 +224,62 @@ final class MlDsa44SignerTests {
     assertTrue(verifies(mlAPublicKey(), new byte[0], message, landed));
   }
 
-  private static void assertRefused(final byte[] message, final int msgOffset, final String expected) {
-    final var signer = Signer.createDeterministicMlDsa44Signer(ML_A);
-    final int msgLen = message.length - msgOffset;
+  /// These two signatures were made outside sava: t2 with the signer's address as the context, and n1
+  /// with an empty context.
+  @Test
+  void signingWithAContextReproducesTheSignaturesMadeWithIt() {
+    final var signer = MlDsa44.createDeterministicSigner(ML_A);
+    final byte[] t2 = edgenet("t2_mldsa_deterministic");
+    final int t2Length = message(t2).length;
+    assertArrayEquals(
+        landedSignature(t2, 0), MlDsa44.sign(signer, signer.publicKey().toByteArray(), t2, 0, t2Length));
+    final byte[] n1 = edgenet("n1_empty_context");
+    assertArrayEquals(
+        landedSignature(n1, 0), MlDsa44.sign(signer, new byte[0], n1, 0, message(n1).length));
+  }
+
+  @Test
+  void anyBytesAreSignedWithTheContextAndTheRandomnessOfTheSigner() {
+    final byte[] context = "example.com login".getBytes(UTF_8);
+    final byte[] buffer = "..challenge.".getBytes(UTF_8);
+    final byte[] challenge = "challenge".getBytes(UTF_8);
+    final var signer = MlDsa44.createSigner(ML_A);
+
+    final byte[] signature = MlDsa44.sign(signer, context, buffer, 2, challenge.length);
+    assertEquals(SIGNATURE_LENGTH, signature.length);
+    assertTrue(verifies(mlAPublicKey(), context, challenge, signature));
+    assertFalse(verifies(mlAPublicKey(), signer.publicKey().toByteArray(), challenge, signature));
+    assertFalse(verifies(mlAPublicKey(), new byte[0], challenge, signature));
+    assertFalse(Arrays.equals(signature, MlDsa44.sign(signer, context, buffer, 2, challenge.length)));
+
+    final byte[] deterministic = MlDsa44.sign(
+        MlDsa44.createDeterministicSigner(ML_A), context, challenge, 0, challenge.length);
+    final var zeros = MlDsa44.createSigner(ML_A, new SecureRandom() {
+          @Override
+          public void nextBytes(final byte[] bytes) {
+            Arrays.fill(bytes, (byte) 0);
+          }
+        }
+    );
+    assertArrayEquals(deterministic, MlDsa44.sign(zeros, context, challenge, 0, challenge.length));
+
+    assertTrue(verifies(mlAPublicKey(), context, new byte[0], MlDsa44.sign(signer, context, buffer, buffer.length, 0)));
+  }
+
+  @Test
+  void onlyAnMlDsa44SignerOfSavaSignsWithAContext() {
+    final var ed25519 = Signer.createFromPrivateKey(ML_A);
+    assertEquals(
+        "An ML-DSA-44 signer that sava created is required, not a software.sava.core.accounts.KeyPairSigner.",
+        assertThrows(IllegalArgumentException.class, () -> MlDsa44.sign(ed25519, new byte[0], new byte[1], 0, 1)).getMessage()
+    );
+  }
+
+  private static void assertRefused(final byte[] message,
+                                    final int msgOffset,
+                                    final int msgLen,
+                                    final String expected) {
+    final var signer = MlDsa44.createDeterministicSigner(ML_A);
     final byte[] buffer = Arrays.copyOf(message, message.length + SIGNATURE_LENGTH);
     final byte[] before = buffer.clone();
     assertEquals(expected, assertThrows(IllegalArgumentException.class,
@@ -226,7 +291,7 @@ final class MlDsa44SignerTests {
             () -> signer.sign(message, msgOffset, msgLen)
         ).getMessage()
     );
-    if (msgOffset == 0) {
+    if (msgLen == message.length) {
       assertEquals(expected, assertThrows(IllegalArgumentException.class, () -> signer.sign(message)).getMessage());
     }
   }
@@ -234,9 +299,18 @@ final class MlDsa44SignerTests {
   @Test
   void aMessageThatIsNotV2IsRefused() throws IOException {
     final byte[] v1 = fuzzSeed("v1");
-    assertRefused(v1, 0, "An ML-DSA-44 signer signs only v2 messages, not one that starts with 0x81.");
+    assertRefused(v1, 0, v1.length, "An ML-DSA-44 signer signs only v2 messages, not one that starts with 0x81.");
     final byte[] legacy = fuzzSeed("legacy");
-    assertRefused(legacy, 1 + 64, "An ML-DSA-44 signer signs only v2 messages, not one that starts with 0x01.");
+    assertRefused(legacy, 1 + 64, legacy.length - (1 + 64), "An ML-DSA-44 signer signs only v2 messages, not one that starts with 0x01.");
+  }
+
+  @Test
+  void anEmptyMessageIsRefused() throws IOException {
+    final String expected = "An ML-DSA-44 signer signs only v2 messages, not one of 0 bytes.";
+    final byte[] v2 = fuzzSeed("v2_mldsa44");
+    assertRefused(v2, 0, 0, expected);
+    assertRefused(v2, v2.length, 0, expected);
+    assertRefused(new byte[0], 0, 0, expected);
   }
 
   // A SHA-256 that records its engine calls: a `reset()` after `digest(...)` does not show in what
@@ -280,7 +354,7 @@ final class MlDsa44SignerTests {
   @Test
   void derivingAKeyLeavesNoKeyGenerationSeedBehind() {
     final var sha256 = new RecordingSha256();
-    final var privateKey = MlDsa44.derivePrivateKey(sha256, ML_A);
+    final var privateKey = MlDsa44Signer.derivePrivateKey(sha256, ML_A);
     assertArrayEquals(mlAPublicKey(), privateKey.getPublicKey());
     assertArrayEquals(new byte[32], privateKey.getSeed());
     assertEquals(List.of("update", "update", "digest", "reset"), sha256.calls);
@@ -288,27 +362,20 @@ final class MlDsa44SignerTests {
 
   @Test
   void eachSignerSaysItsScheme() {
-    final byte[] privateKey = new byte[Signer.KEY_LENGTH];
-    Arrays.fill(privateKey, (byte) 7);
-    assertEquals(SignatureScheme.ED25519, Signer.createFromPrivateKey(privateKey).scheme());
-    assertEquals(SignatureScheme.ML_DSA_44, Signer.createMlDsa44Signer(ML_A).scheme());
-    assertEquals(SignatureScheme.ML_DSA_44, Signer.createDeterministicMlDsa44Signer(ML_A).scheme());
+    assertEquals(SignatureScheme.ML_DSA_44, MlDsa44.createSigner(ML_A).scheme());
+    assertEquals(SignatureScheme.ML_DSA_44, MlDsa44.createDeterministicSigner(ML_A).scheme());
   }
 
   @Test
   void eachSignersKeyHasItsAddress() {
-    final byte[] privateKey = new byte[Signer.KEY_LENGTH];
-    Arrays.fill(privateKey, (byte) 7);
-    final var ed25519 = Signer.createFromPrivateKey(privateKey);
-    assertEquals(ed25519.publicKey(), ed25519.key().address());
-
-    final var mlDsa44 = Signer.createMlDsa44Signer(ML_A);
+    final var mlDsa44 = MlDsa44.createSigner(ML_A);
     assertEquals(mlDsa44.publicKey(), mlDsa44.key().address());
+    assertArrayEquals(mlAPublicKey(), mlDsa44.key().publicKey());
   }
 
   @Test
   void anMlDsa44SignerHasNoPrivateKeyAndIsItsOwnDedicatedSigner() {
-    final var signer = Signer.createMlDsa44Signer(ML_A);
+    final var signer = MlDsa44.createSigner(ML_A);
     assertThrows(UnsupportedOperationException.class, signer::privateKey);
     assertSame(signer, signer.createDedicatedSigner());
   }
@@ -317,8 +384,8 @@ final class MlDsa44SignerTests {
   void aSeedOfAnotherLengthMakesNoSigner() {
     for (final int length : new int[]{31, 33}) {
       final String expected = "An ML-DSA-44 seed is 32 bytes, not " + length + ".";
-      assertEquals(expected, assertThrows(IllegalArgumentException.class, () -> Signer.createMlDsa44Signer(new byte[length])).getMessage());
-      assertEquals(expected, assertThrows(IllegalArgumentException.class, () -> Signer.createDeterministicMlDsa44Signer(new byte[length])).getMessage());
+      assertEquals(expected, assertThrows(IllegalArgumentException.class, () -> MlDsa44.createSigner(new byte[length])).getMessage());
+      assertEquals(expected, assertThrows(IllegalArgumentException.class, () -> MlDsa44.createDeterministicSigner(new byte[length])).getMessage());
     }
   }
 }

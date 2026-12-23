@@ -1,125 +1,164 @@
 package software.sava.core.accounts;
 
-import org.bouncycastle.crypto.CipherParameters;
-import org.bouncycastle.crypto.CryptoException;
-import org.bouncycastle.crypto.params.MLDSAParameters;
-import org.bouncycastle.crypto.params.MLDSAPrivateKeyParameters;
-import org.bouncycastle.crypto.params.ParametersWithContext;
-import org.bouncycastle.crypto.params.ParametersWithRandom;
-import org.bouncycastle.crypto.signers.MLDSASigner;
-import software.sava.core.crypto.Hash;
+import software.sava.core.accounts.pbkdf.EncryptionEnvelope;
+import software.sava.core.accounts.pbkdf.KeyDerivation;
+import software.sava.core.accounts.pbkdf.PBKDFEncryption;
+import software.sava.core.crypto.SunCrypto;
 import software.sava.core.tx.SignatureScheme;
 import software.sava.core.tx.SignerKey;
 
 import java.security.MessageDigest;
-import java.security.PrivateKey;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.util.Arrays;
+import java.util.Properties;
 
-import static java.nio.charset.StandardCharsets.US_ASCII;
+/// ML-DSA-44 (FIPS 204) signing, with the keys and signer addresses that SIMD-0759 defines.
+public final class MlDsa44 {
 
-/// ML-DSA-44 (FIPS 204) as SIMD-0759 gives it to typed signers. A typed signer's address is a
-/// program derived address of the System Program over its public key.
-final class MlDsa44 implements Signer {
-
-  private static final int SEED_LENGTH = 32;
-
-  private static final byte[] KEY_DERIVATION_DOMAIN = "solana-ml-dsa-44-key-derive-v1".getBytes(US_ASCII);
-  private static final byte V2_VERSION_BYTE = (byte) 0x82;
-
-  private final SignerKey key;
-  private final CipherParameters signingParameters;
-
-  private MlDsa44(final MLDSAPrivateKeyParameters privateKey, final CipherParameters signingKey) {
-    this.key = SignerKey.find(SignatureScheme.ML_DSA_44, privateKey.getPublicKey());
-    this.signingParameters = new ParametersWithContext(signingKey, key.address().toByteArray());
+  /// Creates an ML-DSA-44 signer from a 32-byte secret seed. The key is derived as SIMD-0759
+  /// specifies, so wallets that follow it get the same address from the same seed. Each signature
+  /// uses fresh randomness. `seed` is not kept or modified.
+  ///
+  /// [Signer#publicKey()] is the typed signer address, at the canonical bump. The signer's own `sign`
+  /// methods accept only v2 transaction messages, and use that address as the FIPS 204 context. They
+  /// reject any other message with an [IllegalArgumentException] and write nothing. To sign other
+  /// data, use [#sign].
+  ///
+  /// @throws IllegalArgumentException if `seed` is not 32 bytes
+  public static Signer createSigner(final byte[] seed) {
+    return createSigner(seed, SunCrypto.SECURE_RANDOM);
   }
 
-  private static MLDSAPrivateKeyParameters derivePrivateKey(final byte[] seed) {
-    if (seed.length != SEED_LENGTH) {
-      throw new IllegalArgumentException(String.format(
-          "An ML-DSA-44 seed is %d bytes, not %d.", SEED_LENGTH, seed.length
-      ));
+  /// Like [#createSigner(byte\[\])], but the randomness for each signature comes from `secureRandom`,
+  /// which is called on the thread that signs.
+  ///
+  /// @throws IllegalArgumentException if `seed` is not 32 bytes
+  public static Signer createSigner(final byte[] seed, final SecureRandom secureRandom) {
+    return MlDsa44Signer.createSigner(seed, secureRandom);
+  }
+
+  /// Like [#createSigner(byte\[\])], but signing the same message again gives the same signature.
+  ///
+  /// @throws IllegalArgumentException if `seed` is not 32 bytes
+  public static Signer createDeterministicSigner(final byte[] seed) {
+    return MlDsa44Signer.createDeterministicSigner(seed);
+  }
+
+  /// Encrypts `seed` with `password`, for a key file that [Signer#fromProperties] can load. The
+  /// signer's address is the envelope's associated data, which is not encrypted.
+  ///
+  /// @throws NullPointerException     if `seed` or `kdf` is null
+  /// @throws IllegalArgumentException if `seed` is not 32 bytes, or if `password` is null, empty or
+  ///                                  all NUL characters
+  public static EncryptionEnvelope encryptSeed(final byte[] seed, final char[] password, final KeyDerivation kdf) {
+    final var address = createSigner(seed).publicKey();
+    final var envelope = PBKDFEncryption.encrypt(password, SunCrypto.SECURE_RANDOM, seed, kdf, address.toByteArray());
+    return new EncryptionEnvelope(
+        envelope.keyDerivation(), envelope.aad(), envelope.salt(), envelope.iv(), envelope.cipherText(),
+        SignatureScheme.ML_DSA_44
+    );
+  }
+
+  /// Like [Signer#fromProperties(String, Properties, char\[\])], but only for ML-DSA-44 key files. A
+  /// file without a `signatureScheme` is read as ML-DSA-44.
+  ///
+  /// @throws IllegalArgumentException also if the file names another scheme
+  public static Signer fromProperties(final String prefix, final Properties properties, final char[] password) {
+    final var resolvedPrefix = prefix == null || prefix.isBlank()
+        ? ""
+        : prefix.endsWith(".") ? prefix : prefix + ".";
+    final var schemeProperty = resolvedPrefix + "signatureScheme";
+    final var scheme = properties.getProperty(schemeProperty);
+    if (scheme != null && !scheme.isBlank() && !scheme.strip().equals(SignatureScheme.ML_DSA_44.name())) {
+      throw new IllegalArgumentException(
+          String.format("'%s' must be %s, not %s.", schemeProperty, SignatureScheme.ML_DSA_44, scheme.strip()));
     }
-    return derivePrivateKey(Hash.sha256Digest(), seed);
+    final var named = new Properties(properties);
+    named.setProperty(schemeProperty, SignatureScheme.ML_DSA_44.name());
+    return Signer.fromProperties(prefix, named, password);
   }
 
-  // The key generation seed is as secret as the key, and a digest holds its last output until it
-  // is used again. Package-private for its test: a reset cannot be seen through a digest made here.
-  static MLDSAPrivateKeyParameters derivePrivateKey(final MessageDigest sha256, final byte[] seed) {
-    sha256.update(KEY_DERIVATION_DOMAIN);
-    final byte[] keyGenerationSeed = sha256.digest(seed);
+  public static Signer fromProperties(final Properties properties, final char[] password) {
+    return fromProperties(null, properties, password);
+  }
+
+  /// Signs any data, not only transactions. `context` is the FIPS 204 context, a label that says what
+  /// the signature is for, such as `example.com login`. A signature only verifies with the context it
+  /// was made with.
+  ///
+  /// Do not use the signer's own address as the context. Transactions use it, so signing a v2 message
+  /// with it produces a valid transaction signature.
+  ///
+  /// Whether signatures are randomised depends on how `signer` was created.
+  ///
+  /// @param signer  an ML-DSA-44 signer created by sava
+  /// @param context up to 255 bytes, or empty
+  /// @throws IllegalArgumentException  if `signer` is not an ML-DSA-44 signer created by sava, or
+  ///                                   `context` is longer than 255 bytes
+  /// @throws IndexOutOfBoundsException if `offset` and `length` are not within `message`
+  public static byte[] sign(final Signer signer,
+                            final byte[] context,
+                            final byte[] message,
+                            final int offset,
+                            final int length) {
+    if (signer instanceof final MlDsa44Signer mlDsa44Signer) {
+      return mlDsa44Signer.sign(context, message, offset, length);
+    }
+    throw new IllegalArgumentException(
+        "An ML-DSA-44 signer that sava created is required, not a " + signer.getClass().getName() + '.');
+  }
+
+  /// Computes the 64-byte FIPS 204 `mu` of a v2 message, for a signing service that does not accept a
+  /// context, such as a cloud KMS. The service signs `mu` instead of the message. The context is the
+  /// address of `key`, as transactions require.
+  ///
+  /// @throws IllegalArgumentException  if `key` is not an ML-DSA-44 key, or the message is not a v2
+  ///                                   message
+  /// @throws IndexOutOfBoundsException if `offset` and `length` are not within `message`
+  public static byte[] externalMu(final SignerKey key, final byte[] message, final int offset, final int length) {
+    requireMlDsa44(key);
+    MlDsa44Signer.requireV2Message(message, offset, length);
+    return externalMu(key, key.address().toByteArray(), message, offset, length);
+  }
+
+  /// Computes the 64-byte FIPS 204 `mu` of any data with a context of your choice, for a key held by a
+  /// signing service. Signing it gives a signature like the one [#sign] makes, and the same warning
+  /// about the context applies.
+  ///
+  /// @throws IllegalArgumentException  if `key` is not an ML-DSA-44 key, or `context` is longer than
+  ///                                   255 bytes
+  /// @throws IndexOutOfBoundsException if `offset` and `length` are not within `message`
+  public static byte[] externalMu(final SignerKey key,
+                                  final byte[] context,
+                                  final byte[] message,
+                                  final int offset,
+                                  final int length) {
+    requireMlDsa44(key);
+    MlDsa44Signer.requireContextAndRange(context, message, offset, length);
+    final var shake256 = shake256Digest();
+    shake256.update(key.publicKey());
+    shake256.update(shake256.digest());
+    shake256.update((byte) 0); // pure ML-DSA, not the pre-hashed variant
+    shake256.update((byte) context.length);
+    shake256.update(context);
+    shake256.update(message, offset, length);
+    return shake256.digest();
+  }
+
+  private static void requireMlDsa44(final SignerKey key) {
+    if (key.scheme() != SignatureScheme.ML_DSA_44) {
+      throw new IllegalArgumentException(String.format("An ML-DSA-44 key is required, not %s.", key.scheme()));
+    }
+  }
+
+  private static MessageDigest shake256Digest() {
     try {
-      return new MLDSAPrivateKeyParameters(MLDSAParameters.ml_dsa_44, keyGenerationSeed);
-    } finally {
-      sha256.reset();
-      Arrays.fill(keyGenerationSeed, (byte) 0);
+      return MessageDigest.getInstance("SHAKE256-512", SunCrypto.SUN_SECURITY_PROVIDER);
+    } catch (final NoSuchAlgorithmException e) {
+      throw new RuntimeException("Unable to find SHAKE256-512", e);
     }
   }
 
-  static MlDsa44 createSigner(final byte[] seed, final SecureRandom secureRandom) {
-    final var privateKey = derivePrivateKey(seed);
-    return new MlDsa44(privateKey, new ParametersWithRandom(privateKey, secureRandom));
-  }
-
-  static MlDsa44 createDeterministicSigner(final byte[] seed) {
-    final var privateKey = derivePrivateKey(seed);
-    return new MlDsa44(privateKey, privateKey);
-  }
-
-  @Override
-  public PublicKey publicKey() {
-    return key.address();
-  }
-
-  @Override
-  @SuppressWarnings("removal") // Required implementation of the retained interface method.
-  public PrivateKey privateKey() {
-    throw new UnsupportedOperationException("An ML-DSA-44 signer has no java.security.PrivateKey.");
-  }
-
-  @Override
-  public SignatureScheme scheme() {
-    return SignatureScheme.ML_DSA_44;
-  }
-
-  @Override
-  public SignerKey key() {
-    return key;
-  }
-
-  @Override
-  public Signer createDedicatedSigner() {
-    return this;
-  }
-
-  @Override
-  public int sign(final byte[] message, final int msgOffset, final int msgLen, final int outPos) {
-    final byte[] signature = sign(message, msgOffset, msgLen);
-    System.arraycopy(signature, 0, message, outPos, signature.length);
-    return outPos + signature.length;
-  }
-
-  @Override
-  public byte[] sign(final byte[] message, final int msgOffset, final int msgLen) {
-    if (message[msgOffset] != V2_VERSION_BYTE) {
-      throw new IllegalArgumentException(String.format(
-          "An ML-DSA-44 signer signs only v2 messages, not one that starts with 0x%02x.", message[msgOffset]
-      ));
-    }
-    // Threads share a signer, which is its own dedicated signer; an engine holds per-message state.
-    final var signer = new MLDSASigner();
-    signer.init(true, signingParameters);
-    signer.update(message, msgOffset, msgLen);
-    try {
-      return signer.generateSignature();
-    } catch (final CryptoException e) {
-      throw new RuntimeException(e);
-    }
-  }
-
-  @Override
-  public byte[] sign(final byte[] message) {
-    return sign(message, 0, message.length);
+  private MlDsa44() {
   }
 }

@@ -5,6 +5,7 @@ import org.bouncycastle.crypto.params.MLDSAPublicKeyParameters;
 import org.bouncycastle.crypto.params.ParametersWithContext;
 import org.bouncycastle.crypto.signers.MLDSASigner;
 import org.junit.jupiter.api.Test;
+import software.sava.core.accounts.MlDsa44;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.Signer;
 import software.sava.core.accounts.SolanaAccounts;
@@ -424,7 +425,7 @@ final class V2TxBuilderTests {
 
     final byte[] signed = data.clone();
     final int signature = mlDsa44Entry + ML_DSA_44_SIGNATURE;
-    transaction.sign(Signer.createMlDsa44Signer(ML_B));
+    transaction.sign(MlDsa44.createSigner(ML_B));
     assertFalse(Arrays.equals(signed, signature, lastEntry, data, signature, lastEntry));
     assertTrue(verifies(data));
     System.arraycopy(data, signature, signed, signature, lastEntry - signature);

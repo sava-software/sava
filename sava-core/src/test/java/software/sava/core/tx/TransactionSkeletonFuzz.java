@@ -1,6 +1,12 @@
 package software.sava.core.tx;
 
+import org.bouncycastle.crypto.CryptoException;
 import org.bouncycastle.crypto.digests.Blake3Digest;
+import org.bouncycastle.crypto.params.MLDSAParameters;
+import org.bouncycastle.crypto.params.MLDSAPublicKeyParameters;
+import org.bouncycastle.crypto.params.ParametersWithContext;
+import org.bouncycastle.crypto.signers.MLDSASigner;
+import software.sava.core.accounts.MlDsa44;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.lookup.AddressLookupTable;
 import software.sava.core.accounts.meta.AccountMeta;
@@ -311,8 +317,9 @@ public final class TransactionSkeletonFuzz {
 
   /// A SIMD-0759 v2 transaction carries the v1 message under its own version byte, so the v1
   /// reader must read the same message from the same bytes under v1's; its id is the hash of that
-  /// message; once its instructions parse, a mutable transaction shares its bytes or is refused;
-  /// and a builder prototyped from it builds v2.
+  /// message; once its instructions parse, a mutable transaction shares its bytes if they end with
+  /// one whole signature entry per signer, and is refused if not; and a builder prototyped from it
+  /// builds v2.
   private static void fuzzV2(final TransactionSkeleton skeleton,
                              final AccountMeta[] accounts,
                              final Instruction[] instructions,
@@ -370,20 +377,98 @@ public final class TransactionSkeletonFuzz {
     if (instructions == null) {
       return;
     }
+    // Where the last instruction ends, because the skeleton's own message end is checked here too.
+    final int instructionsEnd = compiled.length == 0
+        ? skeleton.instructionsOffset()
+        : compiled[compiled.length - 1].dataOffset() + compiled[compiled.length - 1].dataLength();
+    final var slots = v2SignatureSlots(skeleton.data(), instructionsEnd, skeleton.numSignatures());
     final Transaction transaction;
     try {
       transaction = skeleton.createTransaction();
     } catch (final IllegalStateException refused) {
+      if (slots != null) {
+        throw new AssertionError("a v2 transaction with one whole entry per signer is refused", refused);
+      }
       return;
+    }
+    if (slots == null) {
+      throw new AssertionError("a v2 transaction without one whole entry per signer is accepted");
     }
     if (transaction.serialized() != skeleton.data()) {
       throw new AssertionError("a v2 transaction does not share its skeleton's bytes");
     }
-    for (int i = 0; i < skeleton.numSignatures(); ++i) {
-      if (!transaction.signatureSlot(i).equals(skeleton.signatureSlot(i))) {
-        throw new AssertionError("a v2 transaction and its skeleton place signer " + i + " differently");
+    final var signers = skeleton.parseSignerPublicKeys();
+    for (int i = 0; i < slots.length; ++i) {
+      if (!slots[i].equals(transaction.signatureSlot(i)) || !slots[i].equals(skeleton.signatureSlot(i))) {
+        throw new AssertionError("the signature of signer " + i + " of a v2 transaction is misplaced");
+      }
+      if (slots[i].signatureLength() == 2_420) {
+        fuzzExternalMu(skeleton.data(), slots[i], signers[i]);
       }
     }
+  }
+
+  /// BouncyCastle computes the mu of a message from the public key and the context alone, as the
+  /// caller of a signing service does. The context is the signer's address, and then one of any length.
+  private static void fuzzExternalMu(final byte[] data, final SignatureSlot slot, final PublicKey signer) {
+    final int publicKeyOffset = slot.signatureOffset() - 1_312;
+    final byte[] publicKey = Arrays.copyOfRange(data, publicKeyOffset, slot.signatureOffset());
+    final var key = new SignerKey(SignatureScheme.ML_DSA_44, signer, data[publicKeyOffset - 1], publicKey, 0);
+    if (!Arrays.equals(
+        expectedMu(publicKey, signer.toByteArray(), data, slot),
+        MlDsa44.externalMu(key, data, slot.messageOffset(), slot.messageLength())
+    )) {
+      throw new AssertionError("externalMu differs from BouncyCastle's mu of the same message");
+    }
+    final byte[] context = Arrays.copyOf(publicKey, data[slot.signatureOffset()] & 0xFF);
+    if (!Arrays.equals(
+        expectedMu(publicKey, context, data, slot),
+        MlDsa44.externalMu(key, context, data, slot.messageOffset(), slot.messageLength())
+    )) {
+      throw new AssertionError("externalMu differs from BouncyCastle's mu with a context of " + context.length + " bytes");
+    }
+  }
+
+  private static byte[] expectedMu(final byte[] publicKey,
+                                   final byte[] context,
+                                   final byte[] data,
+                                   final SignatureSlot slot) {
+    final var mlDsa = new MLDSASigner();
+    final var parameters = new MLDSAPublicKeyParameters(MLDSAParameters.ml_dsa_44, publicKey);
+    mlDsa.init(false, new ParametersWithContext(parameters, context));
+    mlDsa.update(data, slot.messageOffset(), slot.messageLength());
+    try {
+      return mlDsa.generateMu();
+    } catch (final CryptoException e) {
+      throw new AssertionError(e);
+    }
+  }
+
+  /// Returns where each signer's signature is, or `null` unless `data` ends with exactly one whole
+  /// entry per signer. The lengths are SIMD-0759's written out, because [SignatureScheme]'s are
+  /// what this checks.
+  private static SignatureSlot[] v2SignatureSlots(final byte[] data, final int messageEnd, final int numSigners) {
+    final var slots = new SignatureSlot[numSigners];
+    int entry = messageEnd;
+    for (int i = 0; i < numSigners; ++i) {
+      if (entry >= data.length) {
+        return null;
+      }
+      switch (data[entry]) {
+        case 0 -> { // Ed25519: scheme, signature
+          slots[i] = new SignatureSlot(0, messageEnd, entry + 1, 64);
+          entry += 1 + 64;
+        }
+        case 1 -> { // ML-DSA-44: scheme, bump, public key, signature
+          slots[i] = new SignatureSlot(0, messageEnd, entry + 1 + 1 + 1_312, 2_420);
+          entry += 1 + 1 + 1_312 + 2_420;
+        }
+        default -> {
+          return null;
+        }
+      }
+    }
+    return entry == data.length ? slots : null;
   }
 
   /// Runs one parse path under the malformed-input contract: a [RuntimeException] is tolerated and

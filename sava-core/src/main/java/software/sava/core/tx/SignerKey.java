@@ -42,7 +42,8 @@ public final class SignerKey {
     this.publicKeyOffset = publicKeyOffset;
   }
 
-  /// The key of the typed signer whose entry begins at `entry` in `data`, viewed where it lies.
+  /// A key that reads its public key from `data`, where the typed signer's entry begins at `entry`.
+  /// Nothing is copied, so [#publicKey()] returns all of `data`. Never give such a key to a user.
   static SignerKey view(final SignatureScheme scheme, final PublicKey address, final byte[] data, final int entry) {
     return new SignerKey(scheme, address, data[entry + 1], data, entry + 2);
   }
@@ -94,7 +95,7 @@ public final class SignerKey {
     return new SignerKey(scheme, address, (byte) bump, publicKey, 0);
   }
 
-  SignatureScheme scheme() {
+  public SignatureScheme scheme() {
     return scheme;
   }
 
@@ -106,12 +107,10 @@ public final class SignerKey {
     return bump & 0xFF;
   }
 
-  byte[] publicKey() {
-    return publicKey;
-  }
-
-  int publicKeyOffset() {
-    return publicKeyOffset;
+  /// The raw public key, in the form that [#find(SignatureScheme, byte\[\])] takes. For an Ed25519 key,
+  /// the 32 bytes of the address. Do not modify the array, which may not be a copy.
+  public byte[] publicKey() {
+    return publicKey == null ? address.toByteArray() : publicKey;
   }
 
   /// Writes this typed signer's scheme, bump and public key at `entry` in `out`, leaving its

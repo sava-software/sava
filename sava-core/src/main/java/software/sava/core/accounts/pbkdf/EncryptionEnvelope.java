@@ -1,15 +1,28 @@
 package software.sava.core.accounts.pbkdf;
 
 import software.sava.core.accounts.PublicKey;
+import software.sava.core.tx.SignatureScheme;
 
 import java.util.Base64;
 import java.util.Properties;
 
+/// @param signatureScheme the scheme of the encrypted key, written to key files as `signatureScheme`.
+///                        Null for an Ed25519 key or a secret that is not a signing key, and then
+///                        nothing is written.
 public record EncryptionEnvelope(KeyDerivation keyDerivation,
                                  byte[] aad,
                                  byte[] salt,
                                  byte[] iv,
-                                 byte[] cipherText) {
+                                 byte[] cipherText,
+                                 SignatureScheme signatureScheme) {
+
+  public EncryptionEnvelope(final KeyDerivation keyDerivation,
+                            final byte[] aad,
+                            final byte[] salt,
+                            final byte[] iv,
+                            final byte[] cipherText) {
+    this(keyDerivation, aad, salt, iv, cipherText, null);
+  }
 
   public byte[] decrypt(final char[] password) {
     return PBKDFEncryption.decrypt(
@@ -23,6 +36,9 @@ public record EncryptionEnvelope(KeyDerivation keyDerivation,
   }
 
   public void addProperties(final Properties properties) {
+    if (signatureScheme != null) {
+      properties.put("signatureScheme", signatureScheme.name());
+    }
     keyDerivation.addProperties(properties);
     final var encoder = Base64.getEncoder();
     if (aad != null && aad.length > 0) {
@@ -46,12 +62,13 @@ public record EncryptionEnvelope(KeyDerivation keyDerivation,
     return String.format(
         """
             %s
-            %s
+            %s%s
             %ssalt=%s
             iv=%s
             secret=%s
             """,
         prefix == null || prefix.isBlank() ? "" : prefix.strip(),
+        signatureScheme == null ? "" : "signatureScheme=" + signatureScheme.name() + '\n',
         keyDerivation.toPropertiesString().strip(),
         aad == null || aad.length == 0 ? "" : "aad=" + encoder.encodeToString(aad) + '\n',
         encoder.encodeToString(salt),
@@ -81,12 +98,13 @@ public record EncryptionEnvelope(KeyDerivation keyDerivation,
         """
             {
             %s
-              "kdf": %s,
+              %s"kdf": %s,
               %s"salt": "%s",
               "iv": "%s",
               "secret": "%s"
             }""",
         prefix == null ? "" : prefix.indent(2).strip(),
+        signatureScheme == null ? "" : "\"signatureScheme\": \"" + signatureScheme.name() + "\",\n  ",
         keyDerivation.toJson().indent(2).strip(),
         aad == null || aad.length == 0 ? "" : "\"aad\": \"" + encoder.encodeToString(aad) + "\",\n  ",
         encoder.encodeToString(salt),

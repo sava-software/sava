@@ -5,6 +5,7 @@ import software.sava.core.accounts.pbkdf.KeyDerivation;
 import software.sava.core.accounts.pbkdf.PBKDFEncryption;
 import software.sava.core.accounts.vanity.FixedSeedSecureRandom;
 import software.sava.core.encoding.Base58;
+import software.sava.core.tx.SignatureScheme;
 
 import java.util.Arrays;
 import java.util.Base64;
@@ -19,11 +20,11 @@ import static software.sava.core.accounts.Signer.KEY_LENGTH;
 /// [Signer#fromProperties]. Each file is a PBKDF envelope whose associated data is the
 /// key's public key, and which declares that key as `pubKey` (base58) or `aad` (base64).
 ///
-/// The keys are the RFC 8032 section 7.1 TEST 1 and TEST 2 vectors, so the expected public
-/// keys and signatures come from the RFC, not from this library. Files are sealed with
+/// The Ed25519 keys are the RFC 8032 section 7.1 TEST 1 and TEST 2 vectors, so the expected
+/// public keys and signatures come from the RFC, not from this library. Files are sealed with
 /// [PBKDFEncryption#encrypt] at the cheapest PBKDF2 cost the reader accepts, with salt and
-/// IV from a fixed seed; only the `encryptKey` tests draw from the library's own random
-/// source, which has no seam, and nothing they assert depends on the values drawn.
+/// IV from a fixed seed; only the tests that seal with a [Signer] method draw from the library's
+/// own random source, which has no seam, and nothing they assert depends on the values drawn.
 final class SignerEncryptedKeyFileTests {
 
   private static final HexFormat HEX = HexFormat.of();
@@ -66,6 +67,13 @@ final class SignerEncryptedKeyFileTests {
   private static byte[] pairB() {
     return concat(secretB(), publicB());
   }
+
+  /// The reference implementation's seed, whose address `MlDsa44Tests` gives.
+  private static byte[] mlDsa44Seed() {
+    return HEX.parseHex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+  }
+
+  private static final String ML_DSA_44_ADDRESS = "ANs5WiVVQwFjf89gEkMyDbSHCfKm2UznpRjMCkhfaRGz";
 
   private static byte[] concat(final byte[] first, final byte[] second) {
     final byte[] joined = Arrays.copyOf(first, first.length + second.length);
@@ -110,6 +118,7 @@ final class SignerEncryptedKeyFileTests {
     final var kdf = cheapestPbkdf2();
     final var envelope = Signer.encryptKey(secretA(), PASSWORD.toCharArray(), kdf);
     assertArrayEquals(publicA(), envelope.aad());
+    assertNull(envelope.signatureScheme());
     assertSame(kdf, envelope.keyDerivation());
     assertArrayEquals(secretA(), envelope.decrypt(PASSWORD.toCharArray()));
   }
@@ -129,6 +138,7 @@ final class SignerEncryptedKeyFileTests {
   void encryptKeySealsAKeyPairUnderItsPublicHalf() {
     final var envelope = Signer.encryptKey(pairA(), PASSWORD.toCharArray(), cheapestPbkdf2());
     assertArrayEquals(publicA(), envelope.aad());
+    assertNull(envelope.signatureScheme());
     assertArrayEquals(pairA(), envelope.decrypt(PASSWORD.toCharArray()));
   }
 
@@ -175,6 +185,112 @@ final class SignerEncryptedKeyFileTests {
       );
       assertEquals("Invalid secret key or key pair length", failure.getMessage());
     }
+  }
+
+  /// An encrypted ML-DSA-44 seed loads as its signer, whether the file gives the address as `aad`, as
+  /// the envelope writes it, or as `pubKey`.
+  @Test
+  void anEncryptedMlDsa44SeedReadsAsItsSigner() {
+    final var envelope = MlDsa44.encryptSeed(mlDsa44Seed(), PASSWORD.toCharArray(), cheapestPbkdf2());
+    final var aad = new Properties();
+    envelope.addProperties(aad);
+    assertEquals("ML_DSA_44", aad.getProperty("signatureScheme"));
+    final var pubKey = copyOf(aad);
+    pubKey.remove("aad");
+    pubKey.setProperty("pubKey", ML_DSA_44_ADDRESS);
+    for (final var file : new Properties[]{aad, pubKey}) {
+      final var signer = read("", file);
+      assertEquals(SignatureScheme.ML_DSA_44, signer.scheme());
+      assertEquals(ML_DSA_44_ADDRESS, signer.publicKey().toBase58());
+      // fresh randomness in each signature
+      final byte[] message = {(byte) 0x82};
+      assertFalse(Arrays.equals(signer.sign(message), signer.sign(message)));
+    }
+  }
+
+  private static final String READ_AS_ED25519 =
+      ". No 'signatureScheme' is given, so the secret was read as an Ed25519 key.";
+
+  private static Properties mlDsa44File() {
+    final var file = keyFile("", mlDsa44Seed(), PublicKey.fromBase58Encoded(ML_DSA_44_ADDRESS).toByteArray());
+    file.setProperty("signatureScheme", "ML_DSA_44");
+    return file;
+  }
+
+  /// `signatureScheme` is read with the file's prefix, ignoring surrounding whitespace. If it is missing
+  /// or blank the secret is read as an Ed25519 key, as in all older files. A property named `scheme`
+  /// belongs to the application and is ignored.
+  @Test
+  void theSchemeOfTheSecretIsTheOneTheFileNames() {
+    final var mlDsa44 = mlDsa44File();
+    final var prefixed = new Properties();
+    for (final var name : mlDsa44.stringPropertyNames()) {
+      prefixed.setProperty("signer." + name, mlDsa44.getProperty(name));
+    }
+    prefixed.setProperty("signer.signatureScheme", " \tML_DSA_44 \t");
+    prefixed.setProperty("signatureScheme", "ED25519");
+    assertEquals(ML_DSA_44_ADDRESS, read("signer", prefixed).publicKey().toBase58());
+
+    for (final byte[] secret : new byte[][]{secretA(), pairA()}) {
+      final var file = keyFile("", secret, publicA());
+      file.setProperty("scheme", "https");
+      assertArrayEquals(publicA(), read("", file).publicKey().toByteArray());
+      for (final var scheme : new String[]{"ED25519", " \t"}) {
+        file.setProperty("signatureScheme", scheme);
+        assertArrayEquals(publicA(), read("", file).publicKey().toByteArray());
+      }
+    }
+  }
+
+  /// The password does not protect `signatureScheme`, but the address does. If the scheme is removed or
+  /// changed, the derived address no longer matches and the file is refused.
+  @Test
+  void aFileWhoseSchemeIsNotItsSecretsIsRefused() {
+    final var derived = Signer.createFromPrivateKey(mlDsa44Seed()).publicKey();
+    final var lost = mlDsa44File();
+    lost.remove("signatureScheme");
+    final var changed = mlDsa44File();
+    changed.setProperty("signatureScheme", "ED25519");
+    final var mismatch = String.format("[expected=%s] != [derived=%s]", ML_DSA_44_ADDRESS, derived);
+    final var blank = mlDsa44File();
+    blank.setProperty("signatureScheme", " ");
+    for (final var file : new Properties[]{lost, blank}) {
+      final var noScheme = assertThrowsExactly(IllegalStateException.class, () -> read("", file));
+      assertEquals(mismatch + READ_AS_ED25519, noScheme.getMessage());
+    }
+    final var prefixed = keyFile("signer.", mlDsa44Seed(), PublicKey.fromBase58Encoded(ML_DSA_44_ADDRESS).toByteArray());
+    final var noPrefixedScheme = assertThrowsExactly(IllegalStateException.class, () -> read("signer", prefixed));
+    assertEquals(
+        mismatch + ". No 'signer.signatureScheme' is given, so the secret was read as an Ed25519 key.",
+        noPrefixedScheme.getMessage()
+    );
+    final var otherScheme = assertThrowsExactly(IllegalStateException.class, () -> read("", changed));
+    assertEquals(mismatch, otherScheme.getMessage());
+
+    final var privateKey = keyFile("", secretA(), publicA());
+    privateKey.setProperty("signatureScheme", "ML_DSA_44");
+    final var expected = PublicKey.createPubKey(publicA());
+    final var failure = assertThrowsExactly(IllegalStateException.class, () -> read("", privateKey));
+    assertEquals(String.format(
+            "[expected=%s] != [derived=%s]", expected, MlDsa44.createSigner(secretA()).publicKey()
+        ), failure.getMessage()
+    );
+
+    // The length does not pick the scheme: 64 bytes are a key pair only of Ed25519.
+    final var keyPair = keyFile("", pairA(), publicA());
+    keyPair.setProperty("signatureScheme", "ML_DSA_44");
+    final var refused = assertThrowsExactly(IllegalArgumentException.class, () -> read("", keyPair));
+    assertEquals("An ML-DSA-44 seed is 32 bytes, not 64.", refused.getMessage());
+  }
+
+  /// An unknown scheme is refused by name, before the secret is read.
+  @Test
+  void anUnknownSchemeIsRefusedByName() {
+    final var file = new Properties();
+    file.setProperty("signer.pubKey", ML_DSA_44_ADDRESS);
+    file.setProperty("signer.signatureScheme", " FN_DSA_512");
+    final var failure = assertThrowsExactly(IllegalArgumentException.class, () -> read("signer", file));
+    assertEquals("Unsupported 'signer.signatureScheme': FN_DSA_512", failure.getMessage());
   }
 
   /// One properties object can hold several key files, each under its own prefix. A prefix
@@ -302,7 +418,7 @@ final class SignerEncryptedKeyFileTests {
   void aFileDeclaringAnotherKeyThanItsSecretIsRefused() {
     final var expected = String.format(
         "[expected=%s] != [derived=%s]", Base58.encode(publicB()), Base58.encode(publicA())
-    );
+    ) + READ_AS_ED25519;
     for (final byte[] secret : new byte[][]{secretA(), pairA()}) {
       final var file = keyFile("", secret, publicB());
       final var failure = assertThrowsExactly(

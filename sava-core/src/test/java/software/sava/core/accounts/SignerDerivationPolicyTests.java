@@ -10,8 +10,10 @@ import software.sava.core.accounts.pbkdf.KeyDerivation;
 import javax.crypto.SecretKeyFactory;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 
 /// Which derivation of the public key [Signer] runs where. Both give the same key, so no result
@@ -60,6 +62,29 @@ final class SignerDerivationPolicyTests {
       final var envelope = Signer.encryptKey(
           PRIVATE_KEY, "password".toCharArray(), KeyDerivation.createPBKDF2WithHmacSHA512(500_000));
       assertArrayEquals(PUBLIC_KEY, envelope.aad());
+    } finally {
+      CryptoServicesRegistrar.setServicesConstraints(installed);
+    }
+  }
+
+  /// Under the same policy, an Ed25519 key file is refused but an ML-DSA-44 file with the same secret
+  /// bytes loads.
+  @Test
+  void theSamePolicyRefusesAnEd25519KeyFileAndNotAnMlDsa44One() {
+    final char[] password = "password".toCharArray();
+    final var kdf = KeyDerivation.createPBKDF2WithHmacSHA512(500_000);
+    final var ed25519 = new Properties();
+    Signer.encryptKey(PRIVATE_KEY, password, kdf).addProperties(ed25519);
+    final var mlDsa44 = new Properties();
+    MlDsa44.encryptSeed(PRIVATE_KEY, password, kdf).addProperties(mlDsa44);
+    final var mlDsa44Address = MlDsa44.createSigner(PRIVATE_KEY).publicKey();
+
+    final var installed = CryptoServicesRegistrar.getServicesConstraints();
+    CryptoServicesRegistrar.setServicesConstraints(REFUSE_SHA512);
+    try {
+      assertThrowsExactly(
+          CryptoServiceConstraintsException.class, () -> Signer.fromProperties(ed25519, password));
+      assertEquals(mlDsa44Address, Signer.fromProperties(mlDsa44, password).publicKey());
     } finally {
       CryptoServicesRegistrar.setServicesConstraints(installed);
     }

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import software.sava.core.accounts.pbkdf.KeyDerivation;
 import software.sava.core.crypto.ed25519.Ed25519Util;
 import software.sava.core.encoding.Base58;
+import software.sava.core.tx.SignatureScheme;
 import software.sava.core.tx.Transaction;
 
 import javax.crypto.AEADBadTagException;
@@ -709,5 +710,12 @@ final class SignerTest {
     props.load(new java.io.StringReader(propsText));
     final var signer = Signer.fromProperties(props, "asdf".toCharArray());
     assertEquals("4bcagbEYKsdngabVBheRETcqrA9MYXEurdzAnk2J9BM3", signer.publicKey().toBase58());
+  }
+
+  @Test
+  void aKeyPairSignerSaysItsSchemeAndAddress() {
+    final var signer = Signer.createFromPrivateKey(new byte[KEY_LENGTH]);
+    assertEquals(SignatureScheme.ED25519, signer.scheme());
+    assertEquals(signer.publicKey(), signer.key().address());
   }
 }

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.vanity.FixedSeedSecureRandom;
+import software.sava.core.tx.SignatureScheme;
 
 import javax.crypto.AEADBadTagException;
 import java.io.IOException;
@@ -204,6 +205,42 @@ final class EncryptionEnvelopePropertiesTests {
           "iv": "BAUG",
           "secret": "BwgJ"
         }""", pbkdf2.toJson("\"label\": \"hot\",\n\"wallet\": 7,\n"));
+  }
+
+  /// Every output format writes the scheme's name, before the KDF. Key files depend on that name, so it
+  /// must not change.
+  @Test
+  void aSchemeIsWrittenByName() {
+    final var envelope = new EncryptionEnvelope(
+        KeyDerivation.createPBKDF2WithHmacSHA512(543_210), null,
+        new byte[]{1, 2, 3}, new byte[]{4, 5, 6}, new byte[]{7, 8, 9}, SignatureScheme.ML_DSA_44
+    );
+    assertEquals("""
+        label=hot
+        signatureScheme=ML_DSA_44
+        kdf=PBKDF2WithHmacSHA512
+        iterations=543210
+        salt=AQID
+        iv=BAUG
+        secret=BwgJ
+        """, envelope.toPropertiesString("label=hot")
+    );
+    assertEquals("""
+        {
+        "label": "hot",
+          "signatureScheme": "ML_DSA_44",
+          "kdf": {
+            "kdf": "PBKDF2WithHmacSHA512",
+            "iterations": 543210
+          },
+          "salt": "AQID",
+          "iv": "BAUG",
+          "secret": "BwgJ"
+        }""", envelope.toJson("\"label\": \"hot\",")
+    );
+    final var properties = new Properties();
+    envelope.addProperties(properties);
+    assertEquals("ML_DSA_44", properties.getProperty("signatureScheme"));
   }
 
   /// `addProperties` writes the same entries the text form does, under the same names,

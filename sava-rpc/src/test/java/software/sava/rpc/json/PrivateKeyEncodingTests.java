@@ -5,13 +5,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import software.sava.core.accounts.Signer;
 import software.sava.core.encoding.Base58;
+import software.sava.core.encoding.Jex;
+import software.sava.core.tx.SignatureScheme;
 import systems.comodal.jsoniter.JsonIterator;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Properties;
 import java.util.StringJoiner;
@@ -21,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class PrivateKeyEncodingTests {
 
   // RFC 8032 section 7.1, test 1: public test material, also used by Ed25519UtilTests.
-  private static final byte[] EXPECTED_PUBLIC_KEY = HexFormat.of().parseHex(
+  private static final byte[] EXPECTED_PUBLIC_KEY = Jex.decode(
       "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
 
   private static String EXPECTED_PUB_KEY;
@@ -34,7 +35,7 @@ final class PrivateKeyEncodingTests {
 
   @BeforeAll
   static void setup() {
-    final byte[] privateKey = HexFormat.of().parseHex(
+    final byte[] privateKey = Jex.decode(
         "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
     final byte[] keyPair = Arrays.copyOf(privateKey, Signer.KEY_LENGTH << 1);
     System.arraycopy(EXPECTED_PUBLIC_KEY, 0, keyPair, Signer.KEY_LENGTH, Signer.KEY_LENGTH);
@@ -198,7 +199,7 @@ final class PrivateKeyEncodingTests {
       final var json = "{\"secret\":%s}".formatted(secret.jsonValue());
       final var error = assertThrows(IllegalStateException.class,
           () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)), secret.encoding().name());
-      assertEquals("Must configure 'encoding' field [jsonKeyPairArray, base64PrivateKey, base64KeyPair, base58PrivateKey, base58KeyPair]",
+      assertEquals("Must configure 'encoding' field [jsonKeyPairArray, base64PrivateKey, base64KeyPair, base58PrivateKey, base58KeyPair, base64MlDsa44Seed]",
           error.getMessage());
     }
   }
@@ -435,7 +436,7 @@ final class PrivateKeyEncodingTests {
     for (final var json : List.of("{}", "{\"pubKey\":\"%s\"}".formatted(EXPECTED_PUB_KEY))) {
       final var error = assertThrows(IllegalStateException.class,
           () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)));
-      assertEquals("Must configure 'encoding' field [jsonKeyPairArray, base64PrivateKey, base64KeyPair, base58PrivateKey, base58KeyPair]",
+      assertEquals("Must configure 'encoding' field [jsonKeyPairArray, base64PrivateKey, base64KeyPair, base58PrivateKey, base58KeyPair, base64MlDsa44Seed]",
           error.getMessage());
     }
   }
@@ -642,5 +643,46 @@ final class PrivateKeyEncodingTests {
   @Test
   void parseSecretBase58KeyPair() {
     verifySigner(PrivateKeyEncoding.base58KeyPair.parseSecret(BASE58_KEY_PAIR));
+  }
+
+  /// JSON matches an encoding's name in a list kept by hand, which the compiler does not check.
+  @Test
+  void jsonKnowsEveryEncoding() {
+    for (final var encoding : PrivateKeyEncoding.values()) {
+      final var json = "{\"encoding\":\"%s\"}".formatted(encoding);
+      final var failure = assertThrowsExactly(IllegalStateException.class,
+          () -> PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse(json)), json);
+      assertEquals("Must configure 'secret' field", failure.getMessage());
+    }
+  }
+
+  // --- ML-DSA-44 ---
+
+  /// The seed and address are the reference implementation's, as in sava-core's `MlDsa44Tests`.
+  @Test
+  void anMlDsa44SeedReadsAsItsSignerFromEverySource() {
+    final byte[] seed = Jex.decode("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+    final var address = "ANs5WiVVQwFjf89gEkMyDbSHCfKm2UznpRjMCkhfaRGz";
+    final var secret = Base64.getEncoder().encodeToString(seed);
+
+    final var properties = new Properties();
+    properties.setProperty("encoding", "base64MlDsa44Seed");
+    properties.setProperty("secret", secret);
+    properties.setProperty("pubKey", address);
+
+    for (final var signer : List.of(
+        PrivateKeyEncoding.base64MlDsa44Seed.parseSecret(secret),
+        PrivateKeyEncoding.fromProperties(properties),
+        PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse("""
+            {"pubKey":"%s","encoding":"base64MlDsa44Seed","secret":"%s"}""".formatted(address, secret))),
+        PrivateKeyEncoding.fromJsonPrivateKey(JsonIterator.parse("""
+            {"secret":"%s","encoding":"base64MlDsa44Seed"}""".formatted(secret)))
+    )) {
+      assertEquals(SignatureScheme.ML_DSA_44, signer.scheme());
+      assertEquals(address, signer.publicKey().toBase58());
+      // fresh randomness in each signature
+      final byte[] message = {(byte) 0x82};
+      assertFalse(Arrays.equals(signer.sign(message), signer.sign(message)));
+    }
   }
 }

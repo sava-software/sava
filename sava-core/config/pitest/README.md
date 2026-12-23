@@ -454,10 +454,11 @@ zero signatures:
   changing `headerBlockEnd > data.length` to `>=`. At equality, the existing
   `signaturesOffset < headerBlockEnd` operand already rejects the message,
   because the implied signature offset is below `data.length`. The same
-  `IllegalStateException` and message are reached either way. Oracle: complete
-  signature layouts and truncated-header rejection are covered by
+  `IllegalStateException` and message are reached either way. Oracle: a complete
+  signature layout, and the refusal of a signature block that begins inside the
+  instruction headers, are covered by
   `aTransactionWhoseInstructionsHaveNoAccountsOrDataSitsExactlyOnTheHeaderBound`
-  and `aPayloadTruncatedInsideTheInstructionHeadersIsDiagnosed`.
+  and `aSignatureBlockOverlappingTheInstructionHeadersIsDiagnosed`.
 - the `RemoveConditionalMutator_ORDER_IF` sibling on the same condition, under
   `# redundant guard operand` (argued with that family below).
 
@@ -634,7 +635,8 @@ Mutator set: `STRONGER,EXPERIMENTAL_NAKED_RECEIVER` — the latter fired in the
   - Reason: no caller receives any of these arrays. In `fromProperties` the secret is the
     array `Cipher.doFinal` returns inside
     `PBKDFEncryption.decrypt`. `fromProperties` hands it only to `createFromPrivateKey`
-    and `createFromKeyPair`, which copy the bytes they keep, and no message or return
+    and `createFromKeyPair`, which copy the bytes they keep, and to
+    `MlDsa44.createSigner`, which hashes it, and no message or return
     value carries it, so nothing outside the method can read it after the wipe. The
     others are arrays the method allocated or was handed by `generatePrivateKeyBytes`:
     they go only to a derivation, to `validateKeyPair`, to
