@@ -39,6 +39,7 @@ final class V2TransactionTests {
   static final Signer ED_B_SIGNER = Signer.createFromPrivateKey(ED_B);
   static final Signer ML_A_SIGNER = MlDsa44.createDeterministicSigner(ML_A);
   static final Signer ML_B_SIGNER = MlDsa44.createDeterministicSigner(ML_B);
+  static final String UNDECLARED_HINT = " Declare that signer with TxBuilder.signer or TxBuilder.signerKey before creating the transaction.";
 
   private static final String BASE58_ID_REFUSAL =
       "A v2 transaction has no Base58 id; Transaction.getId gives its 32-byte id.";
@@ -281,7 +282,7 @@ final class V2TransactionTests {
     final byte[] data = s1.clone();
     final var transaction = createTransaction(data);
     assertEquals(ML_A_SIGNER.publicKey(), transaction.feePayer().publicKey());
-    final String expected = "The typed signature of signer 0 is ED25519, but " + ML_A_SIGNER.publicKey() + " signs with ML_DSA_44.";
+    final String expected = "The typed signature of signer 0 is ED25519, but " + ML_A_SIGNER.publicKey() + " signs with ML_DSA_44." + UNDECLARED_HINT;
     assertRefused(expected, () -> transaction.sign(ML_A_SIGNER));
     assertRefused(expected, () -> transaction.sign(0, ML_A_SIGNER));
     assertRefused(expected, () -> transaction.signByKey(List.of(ML_A_SIGNER)));
@@ -321,9 +322,23 @@ final class V2TransactionTests {
     assertRefused(positionalRefusal, () -> Transaction.signInOrder(positional, data));
     final List<Signer> byKey = List.of(ML_A_SIGNER, claiming(ML_B_SIGNER, ED_B_SIGNER.publicKey()));
     assertRefused(
-        "The typed signature of signer 1 is ED25519, but " + ED_B_SIGNER.publicKey() + " signs with ML_DSA_44.",
+        "The typed signature of signer 1 is ED25519, but " + ED_B_SIGNER.publicKey() + " signs with ML_DSA_44." + UNDECLARED_HINT,
         () -> transaction.signByKey(byKey)
     );
+    assertArrayEquals(unsigned, data);
+  }
+
+  /// Both signers of `t5` are declared, so the refusal does not say to declare one.
+  @Test
+  void signersInTheWrongOrderAreNotToldToDeclareThemselves() {
+    final byte[] unsigned = landed("t5_ed25519_then_mldsa").unsigned();
+    final byte[] data = unsigned.clone();
+    final var transaction = createTransaction(data);
+    final List<Signer> reversed = List.of(ML_B_SIGNER, ED_A_SIGNER);
+    final var expected = "The typed signature of signer 0 is ED25519, but " + ML_B_SIGNER.publicKey() + " signs with ML_DSA_44.";
+    assertRefused(expected, () -> transaction.signInOrder(reversed));
+    assertRefused(expected, () -> transaction.sign(0, ML_B_SIGNER));
+    assertRefused(expected, () -> Transaction.signInOrder(reversed, data));
     assertArrayEquals(unsigned, data);
   }
 

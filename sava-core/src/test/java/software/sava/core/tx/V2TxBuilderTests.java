@@ -112,7 +112,7 @@ final class V2TxBuilderTests {
     assertArrayEquals(s1, data);
     assertEquals(ML_A_SIGNER.publicKey(), transaction.feePayer().publicKey());
     assertEquals(
-        "The typed signature of signer 0 is ED25519, but " + ML_A_SIGNER.publicKey() + " signs with ML_DSA_44.",
+        "The typed signature of signer 0 is ED25519, but " + ML_A_SIGNER.publicKey() + " signs with ML_DSA_44." + UNDECLARED_HINT,
         assertThrows(IllegalArgumentException.class, () -> transaction.sign(ML_A_SIGNER)).getMessage()
     );
     assertArrayEquals(s1, data);

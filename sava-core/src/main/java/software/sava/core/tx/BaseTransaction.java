@@ -89,8 +89,8 @@ abstract class BaseTransaction implements Transaction {
   // Returns the byte offset of the signature for the given signer index.
   protected abstract int signatureOffset(final int signerIndex);
 
-  protected int signatureLength(final int signerIndex) {
-    return SIGNATURE_LENGTH;
+  protected SignatureScheme signatureScheme(final int signerIndex) {
+    return SignatureScheme.ED25519;
   }
 
   // Writes the signature count for formats which serialize it before the signatures (legacy/v0).
@@ -156,7 +156,7 @@ abstract class BaseTransaction implements Transaction {
   @Override
   public SignatureSlot signatureSlot(final int signerIndex) {
     requireSignerIndex(signerIndex);
-    return new SignatureSlot(messageOffset(), messageLength(), signatureOffset(signerIndex), signatureLength(signerIndex));
+    return new SignatureSlot(signatureScheme(signerIndex), messageOffset(), messageLength(), signatureOffset(signerIndex));
   }
 
   final void requireSignerIndex(final int index) {

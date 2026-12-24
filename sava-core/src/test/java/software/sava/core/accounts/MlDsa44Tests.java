@@ -290,10 +290,61 @@ final class MlDsa44Tests {
     }
   }
 
+  /// The cluster accepted these signatures, so each is valid with the signer's address as the context.
+  /// It refused `n1`, which was made with an empty context.
+  @Test
+  void verifyAgreesWithTheCluster() {
+    for (final var name : List.of("t2_mldsa_deterministic", "t3_mldsa_randomised", "t7_two_mldsa", "n1_empty_context")) {
+      final byte[] data = edgenet(name);
+      final var skeleton = TransactionSkeleton.deserializeSkeleton(data);
+      final var signers = skeleton.parseSignerPublicKeys();
+      for (int i = 0; i < signers.length; ++i) {
+        final var slot = skeleton.signatureSlot(i);
+        final int signature = slot.signatureOffset();
+        final var key = SignerKey.find(ML_DSA_44, Arrays.copyOfRange(data, signature - PUBLIC_KEY_LENGTH, signature));
+        assertEquals(signers[i], key.address(), name);
+        final byte[] signatureBytes = Arrays.copyOfRange(data, signature, signature + SIGNATURE_LENGTH);
+        final boolean accepted = !name.startsWith("n1");
+        assertEquals(accepted, MlDsa44.verify(
+            key, signers[i].toByteArray(), data, slot.messageOffset(), slot.messageLength(), signatureBytes), name
+        );
+        assertEquals(!accepted, MlDsa44.verify(
+            key, new byte[0], data, slot.messageOffset(), slot.messageLength(), signatureBytes), name
+        );
+      }
+    }
+  }
+
+  /// A signature is valid only for the key, context and bytes it was made with, at any offset.
+  @Test
+  void aSignatureOfOtherDataIsNotValid() {
+    final var signer = MlDsa44.createDeterministicSigner(referenceSeed());
+    final byte[] context = "example.com login".getBytes(US_ASCII);
+    final byte[] buffer = "..challenge.".getBytes(US_ASCII);
+    final byte[] signature = MlDsa44.sign(signer, context, buffer, 2, 9);
+    final var key = signer.key();
+    assertTrue(MlDsa44.verify(key, context, buffer, 2, 9, signature));
+    assertTrue(MlDsa44.verify(key, context, "challenge".getBytes(US_ASCII), 0, 9, signature));
+
+    assertFalse(MlDsa44.verify(MlDsa44.createSigner(new byte[32]).key(), context, buffer, 2, 9, signature));
+    assertFalse(MlDsa44.verify(key, "example.com".getBytes(US_ASCII), buffer, 2, 9, signature));
+    assertFalse(MlDsa44.verify(key, context, buffer, 1, 9, signature));
+    assertFalse(MlDsa44.verify(key, context, buffer, 2, 8, signature));
+    for (final int i : new int[]{0, SIGNATURE_LENGTH / 2, SIGNATURE_LENGTH - 1}) {
+      final byte[] altered = signature.clone();
+      altered[i] ^= 1;
+      assertFalse(MlDsa44.verify(key, context, buffer, 2, 9, altered), "byte " + i);
+    }
+    for (final int length : new int[]{0, 64, SIGNATURE_LENGTH - 1, SIGNATURE_LENGTH + 1}) {
+      assertFalse(MlDsa44.verify(key, context, buffer, 2, 9, Arrays.copyOf(signature, length)), length + " bytes");
+    }
+  }
+
   @Test
   void aLongerContextOrARangeOutsideTheMessageIsRefused() {
     final var signer = MlDsa44.createSigner(referenceSeed());
     final byte[] message = new byte[4];
+    final byte[] signature = new byte[SIGNATURE_LENGTH];
     for (final int contextLength : new int[]{256, 257}) {
       final byte[] context = new byte[contextLength];
       final var expected = "An ML-DSA-44 context is at most 255 bytes, not " + contextLength + '.';
@@ -303,6 +354,9 @@ final class MlDsa44Tests {
       assertEquals(expected, assertThrows(
           IllegalArgumentException.class, () -> MlDsa44.externalMu(signer.key(), context, message, 0, 4)).getMessage()
       );
+      assertEquals(expected, assertThrows(
+          IllegalArgumentException.class, () -> MlDsa44.verify(signer.key(), context, message, 0, 4, signature)).getMessage()
+      );
     }
     final byte[] context = new byte[0];
     for (final int[] range : new int[][]{{0, 5}, {1, 4}, {5, 0}, {-1, 1}, {0, -1}, {4, -1}}) {
@@ -311,6 +365,11 @@ final class MlDsa44Tests {
       assertThrows(
           IndexOutOfBoundsException.class,
           () -> MlDsa44.externalMu(signer.key(), context, message, range[0], range[1]),
+          where
+      );
+      assertThrows(
+          IndexOutOfBoundsException.class,
+          () -> MlDsa44.verify(signer.key(), context, message, range[0], range[1], signature),
           where
       );
     }
@@ -328,6 +387,10 @@ final class MlDsa44Tests {
       assertEquals(
           "An ML-DSA-44 key is required, not ED25519.",
           assertThrows(IllegalArgumentException.class, () -> MlDsa44.externalMu(ed25519, new byte[0], message, 0, length)).getMessage()
+      );
+      assertEquals(
+          "An ML-DSA-44 key is required, not ED25519.",
+          assertThrows(IllegalArgumentException.class, () -> MlDsa44.verify(ed25519, new byte[0], message, 0, length, new byte[64])).getMessage()
       );
     }
     final var key = MlDsa44.createSigner(referenceSeed()).key();

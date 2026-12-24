@@ -1,5 +1,9 @@
 package software.sava.core.accounts;
 
+import org.bouncycastle.crypto.params.MLDSAParameters;
+import org.bouncycastle.crypto.params.MLDSAPublicKeyParameters;
+import org.bouncycastle.crypto.params.ParametersWithContext;
+import org.bouncycastle.crypto.signers.MLDSASigner;
 import software.sava.core.accounts.pbkdf.EncryptionEnvelope;
 import software.sava.core.accounts.pbkdf.KeyDerivation;
 import software.sava.core.accounts.pbkdf.PBKDFEncryption;
@@ -12,7 +16,8 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Properties;
 
-/// ML-DSA-44 (FIPS 204) signing, with the keys and signer addresses that SIMD-0759 defines.
+/// ML-DSA-44 (FIPS 204) signing and verification, with the keys and signer addresses that SIMD-0759
+/// defines.
 public final class MlDsa44 {
 
   /// Creates an ML-DSA-44 signer from a 32-byte secret seed. The key is derived as SIMD-0759
@@ -106,6 +111,31 @@ public final class MlDsa44 {
     }
     throw new IllegalArgumentException(
         "An ML-DSA-44 signer that sava created is required, not a " + signer.getClass().getName() + '.');
+  }
+
+  /// Checks a signature of any data, such as one that [#sign] made. `context` must be the one the
+  /// signature was made with.
+  ///
+  /// The result does not depend on the key's address. If you know the signer by address, also check
+  /// that it equals [SignerKey#address()].
+  ///
+  /// @return `false` if the signature is not valid, or is not the length of an ML-DSA-44 signature
+  /// @throws IllegalArgumentException  if `key` is not an ML-DSA-44 key, or `context` is longer than
+  ///                                   255 bytes
+  /// @throws IndexOutOfBoundsException if `offset` and `length` are not within `message`
+  public static boolean verify(final SignerKey key,
+                               final byte[] context,
+                               final byte[] message,
+                               final int offset,
+                               final int length,
+                               final byte[] signature) {
+    requireMlDsa44(key);
+    MlDsa44Signer.requireContextAndRange(context, message, offset, length);
+    final var publicKey = new MLDSAPublicKeyParameters(MLDSAParameters.ml_dsa_44, key.publicKey());
+    final var verifier = new MLDSASigner();
+    verifier.init(false, new ParametersWithContext(publicKey, context));
+    verifier.update(message, offset, length);
+    return verifier.verifySignature(signature);
   }
 
   /// Computes the 64-byte FIPS 204 `mu` of a v2 message, for a signing service that does not accept a

@@ -402,7 +402,11 @@ public final class TransactionSkeletonFuzz {
       if (!slots[i].equals(transaction.signatureSlot(i)) || !slots[i].equals(skeleton.signatureSlot(i))) {
         throw new AssertionError("the signature of signer " + i + " of a v2 transaction is misplaced");
       }
-      if (slots[i].signatureLength() == 2_420) {
+      final boolean mlDsa44 = slots[i].scheme() == SignatureScheme.ML_DSA_44;
+      if (slots[i].signatureLength() != (mlDsa44 ? 2_420 : 64)) {
+        throw new AssertionError("the signature of signer " + i + " of a v2 transaction has another length");
+      }
+      if (mlDsa44) {
         fuzzExternalMu(skeleton.data(), slots[i], signers[i]);
       }
     }
@@ -456,11 +460,11 @@ public final class TransactionSkeletonFuzz {
       }
       switch (data[entry]) {
         case 0 -> { // Ed25519: scheme, signature
-          slots[i] = new SignatureSlot(0, messageEnd, entry + 1, 64);
+          slots[i] = new SignatureSlot(SignatureScheme.ED25519, 0, messageEnd, entry + 1);
           entry += 1 + 64;
         }
         case 1 -> { // ML-DSA-44: scheme, bump, public key, signature
-          slots[i] = new SignatureSlot(0, messageEnd, entry + 1 + 1 + 1_312, 2_420);
+          slots[i] = new SignatureSlot(SignatureScheme.ML_DSA_44, 0, messageEnd, entry + 1 + 1 + 1_312);
           entry += 1 + 1 + 1_312 + 2_420;
         }
         default -> {

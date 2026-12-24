@@ -1,5 +1,6 @@
 package software.sava.core.tx;
 
+import software.sava.core.accounts.PublicKey;
 import software.sava.core.accounts.Signer;
 import software.sava.core.accounts.meta.AccountMeta;
 import software.sava.core.encoding.Jex;
@@ -8,6 +9,9 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 import java.util.SequencedCollection;
+
+import static software.sava.core.accounts.PublicKey.PUBLIC_KEY_LENGTH;
+import static software.sava.core.tx.V1TransactionSkeleton.V1_ACCOUNTS_OFFSET;
 
 // SIMD-0759 v2: v1's message, block hash and ConfigValues, with a typed signature entry per signer
 // where v1 has a 64-byte signature. Each signer's signature is written into its own entry, which
@@ -93,9 +97,15 @@ final class V2Transaction extends V1Transaction {
     final int entry = entries[signerIndex];
     final var scheme = signer.scheme();
     if ((data[entry] & 0xFF) != scheme.id()) {
+      final var entryScheme = SignatureScheme.fromId(data[entry]);
+      // A signer in another signer's place may well be declared.
+      final boolean undeclared = entryScheme == SignatureScheme.ED25519
+          && signer.publicKey().equals(PublicKey.readPubKey(data, V1_ACCOUNTS_OFFSET + (signerIndex * PUBLIC_KEY_LENGTH)));
       throw new IllegalArgumentException(String.format(
-          "The typed signature of signer %d is %s, but %s signs with %s.",
-          signerIndex, SignatureScheme.fromId(data[entry]), signer.publicKey(), scheme
+          "The typed signature of signer %d is %s, but %s signs with %s.%s",
+          signerIndex, entryScheme, signer.publicKey(), scheme, undeclared
+              ? " Declare that signer with TxBuilder.signer or TxBuilder.signerKey before creating the transaction."
+              : ""
       ));
     }
   }
@@ -140,8 +150,8 @@ final class V2Transaction extends V1Transaction {
   }
 
   @Override
-  protected int signatureLength(final int signerIndex) {
-    return SignatureScheme.fromId(data[entries[signerIndex]]).signatureLength();
+  protected SignatureScheme signatureScheme(final int signerIndex) {
+    return SignatureScheme.fromId(data[entries[signerIndex]]);
   }
 
   @Override

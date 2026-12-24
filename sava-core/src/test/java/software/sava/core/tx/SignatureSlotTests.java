@@ -71,13 +71,15 @@ final class SignatureSlotTests {
     for (int i = 0; i < schemes.length(); ++i) {
       final SignatureSlot expected;
       if (schemes.charAt(i) == 'E') {
-        expected = new SignatureSlot(0, messageEnd, entry + 1, 64);
+        expected = new SignatureSlot(SignatureScheme.ED25519, 0, messageEnd, entry + 1);
         entry += 65;
       } else {
-        expected = new SignatureSlot(0, messageEnd, entry + 1_314, 2_420);
+        expected = new SignatureSlot(SignatureScheme.ML_DSA_44, 0, messageEnd, entry + 1_314);
         entry += 3_734;
       }
-      assertEquals(expected, skeleton.signatureSlot(i), name + " signer " + i);
+      final var slot = skeleton.signatureSlot(i);
+      assertEquals(expected, slot, name + " signer " + i);
+      assertEquals(schemes.charAt(i) == 'E' ? 64 : 2_420, slot.signatureLength(), name + " signer " + i);
     }
     assertEquals(data.length, entry, name + ": the last entry ends at the end of the transaction");
   }
@@ -214,8 +216,8 @@ final class SignatureSlotTests {
     final var skeleton = TransactionSkeleton.deserializeSkeleton(data);
     final var mlDsa = skeleton.signatureSlot(0);
     final var ed25519 = skeleton.signatureSlot(1);
-    assertEquals(new SignatureSlot(0, 164, 1_478, 2_420), mlDsa);
-    assertEquals(new SignatureSlot(0, 164, 3_899, 64), ed25519);
+    assertEquals(new SignatureSlot(SignatureScheme.ML_DSA_44, 0, 164, 1_478), mlDsa);
+    assertEquals(new SignatureSlot(SignatureScheme.ED25519, 0, 164, 3_899), ed25519);
 
     final byte[] mlDsaSignature = Arrays.copyOfRange(data, 1_478, 1_478 + 2_420);
     final byte[] ed25519Signature = Arrays.copyOfRange(data, 3_899, 3_899 + 64);
@@ -258,15 +260,15 @@ final class SignatureSlotTests {
   void aV1SlotFollowsTheMessage() throws IOException {
     final byte[] v1 = seed("v1");
     assertEquals(333, v1.length);
-    assertEquals(new SignatureSlot(0, 333 - 64, 333 - 64, 64), TransactionSkeleton.deserializeSkeleton(v1).signatureSlot(0));
+    assertEquals(new SignatureSlot(SignatureScheme.ED25519, 0, 333 - 64, 333 - 64), TransactionSkeleton.deserializeSkeleton(v1).signatureSlot(0));
 
     // v2_mldsa44_ed25519's message as v1: version byte 0x81 and two 64-byte slots after it.
     final byte[] twoSigners = Arrays.copyOf(seed("v2_mldsa44_ed25519"), 705 + (2 * 64));
     twoSigners[0] = (byte) 0x81;
     Arrays.fill(twoSigners, 705, twoSigners.length, (byte) 0);
     final var skeleton = TransactionSkeleton.deserializeSkeleton(twoSigners);
-    assertEquals(new SignatureSlot(0, 705, 705, 64), skeleton.signatureSlot(0));
-    assertEquals(new SignatureSlot(0, 705, 705 + 64, 64), skeleton.signatureSlot(1));
+    assertEquals(new SignatureSlot(SignatureScheme.ED25519, 0, 705, 705), skeleton.signatureSlot(0));
+    assertEquals(new SignatureSlot(SignatureScheme.ED25519, 0, 705, 705 + 64), skeleton.signatureSlot(1));
   }
 
   @Test
@@ -275,13 +277,13 @@ final class SignatureSlotTests {
     assertEquals(352, legacy.length);
     final var legacySkeleton = TransactionSkeleton.deserializeSkeleton(legacy);
     assertTrue(legacySkeleton.isLegacy());
-    assertEquals(new SignatureSlot(1 + 64, 352 - (1 + 64), 1, 64), legacySkeleton.signatureSlot(0));
+    assertEquals(new SignatureSlot(SignatureScheme.ED25519, 1 + 64, 352 - (1 + 64), 1), legacySkeleton.signatureSlot(0));
 
     final byte[] v0 = seed("versioned_lut");
     assertEquals(982, v0.length);
     final var v0Skeleton = TransactionSkeleton.deserializeSkeleton(v0);
     assertEquals(0, v0Skeleton.version());
-    assertEquals(new SignatureSlot(1 + 64, 982 - (1 + 64), 1, 64), v0Skeleton.signatureSlot(0));
+    assertEquals(new SignatureSlot(SignatureScheme.ED25519, 1 + 64, 982 - (1 + 64), 1), v0Skeleton.signatureSlot(0));
 
     final byte[] twoSigners = Transaction.createTx(signer(1).publicKey(), List.of(Instruction.createInstruction(
             SolanaAccounts.MAIN_NET.systemProgram(),
@@ -291,8 +293,8 @@ final class SignatureSlotTests {
     ).serialized();
     final int messageOffset = 1 + (2 * 64);
     final var skeleton = TransactionSkeleton.deserializeSkeleton(twoSigners);
-    assertEquals(new SignatureSlot(messageOffset, twoSigners.length - messageOffset, 1, 64), skeleton.signatureSlot(0));
-    assertEquals(new SignatureSlot(messageOffset, twoSigners.length - messageOffset, 1 + 64, 64), skeleton.signatureSlot(1));
+    assertEquals(new SignatureSlot(SignatureScheme.ED25519, messageOffset, twoSigners.length - messageOffset, 1), skeleton.signatureSlot(0));
+    assertEquals(new SignatureSlot(SignatureScheme.ED25519, messageOffset, twoSigners.length - messageOffset, 1 + 64), skeleton.signatureSlot(1));
   }
 
   private static void assertRefusedAsMutableCreationIs(final byte[] data, final String expected) {

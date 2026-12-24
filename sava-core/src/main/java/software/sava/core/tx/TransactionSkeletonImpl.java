@@ -83,8 +83,8 @@ final class TransactionSkeletonImpl extends BaseTransactionSkeleton {
     requireSignerIndex(signerIndex);
     requireSignableSignatureLayout();
     return new SignatureSlot(
-        messageOffset, data.length - messageOffset,
-        1 + (signerIndex * SIGNATURE_LENGTH), SIGNATURE_LENGTH
+        SignatureScheme.ED25519,
+        messageOffset, data.length - messageOffset, 1 + (signerIndex * SIGNATURE_LENGTH)
     );
   }
 

@@ -92,7 +92,7 @@ final class V2TransactionSkeleton extends V1TransactionSkeleton {
 
   static SignatureSlot signatureSlot(final byte[] data, final int messageEnd, final int entry) {
     final var scheme = SignatureScheme.fromId(data[entry]);
-    return new SignatureSlot(0, messageEnd, entry + scheme.signatureOffset(), scheme.signatureLength());
+    return new SignatureSlot(scheme, 0, messageEnd, entry + scheme.signatureOffset());
   }
 
   // A v2 builder that gives each typed signer in `entries` the key its entry holds, viewed in `data`.

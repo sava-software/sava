@@ -257,8 +257,8 @@ sealed class V1TransactionSkeleton extends BaseTransactionSkeleton permits V2Tra
     requireSignerIndex(signerIndex);
     final int signaturesOffset = signaturesOffset();
     return new SignatureSlot(
-        0, signaturesOffset,
-        signaturesOffset + (signerIndex * SIGNATURE_LENGTH), SIGNATURE_LENGTH
+        SignatureScheme.ED25519,
+        0, signaturesOffset, signaturesOffset + (signerIndex * SIGNATURE_LENGTH)
     );
   }
 
