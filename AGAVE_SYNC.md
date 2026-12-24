@@ -991,8 +991,9 @@ repo.
   theirs on 2026-12-19), and the form Kit, web3.js and the explorer compute for v2. The draft
   specification below would have those history and log fields carry base58 of the ID and 32
   bytes of 0xff instead; accepted as written, `id()` would no longer equal what they hold.
-  Verifying signatures was written and withdrawn on 2026-12-18: no caller needed it, and it ran
-  on BouncyCastle's Ed25519 rule, which accepts some signatures validators refuse.
+  Verifying the signatures of a transaction was written and withdrawn on 2026-12-18: no caller
+  needed it, and it ran on BouncyCastle's Ed25519 rule, which accepts some signatures validators
+  refuse. `MlDsa44.verify` checks one ML-DSA-44 signature over any bytes.
   Releases 25.11.0 through 25.13.6 send `maxSupportedTransactionVersion` 1, and a node refuses
   `getBlock` with full or accounts details for any block that holds a transaction of a higher
   version, and `getTransaction` for such a transaction (`agave:transaction-status/src/lib.rs`,
@@ -1090,8 +1091,10 @@ repo.
   message with the constant context `spl-programmatic-signer`, where a v2 transaction uses the
   signer's address. `MlDsa44.sign`, and `MlDsa44.externalMu` with a context, take it. The signer's
   own `sign` refuses the message, because it is not v2. The authority's address is derived under
-  the verifier program from the SHA-256 of the public key, so it is not `SignerKey.address()`. No
-  signature made by sava has been checked against that verifier.
+  the verifier program from the SHA-256 of the public key, so it is not `SignerKey.address()`.
+  Signatures made by `MlDsa44.sign` with that context verify with `solana-ml-dsa` 0.1.0, the crate
+  208 uses, with a compact and with a prepared key (checked 2026-12-24). The verifier program
+  itself has not been run on one.
   The program's instructions, nonce account and addresses belong in idl-clients.
   What to watch: 208 merging, with the context and the program id it settles on, because the
   address of every ML-DSA-44 authority in this program depends on that id; a change to
